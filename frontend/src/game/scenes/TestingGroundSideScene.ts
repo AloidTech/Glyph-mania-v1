@@ -1,20 +1,24 @@
 import Phaser from 'phaser';
 import type { WorkshopGlyphItem } from '../../components/WorkshopCatalogMenu/GlyphCard';
-import { STARTER_TESTING_GLYPHS } from '../../components/MageUi/GlyphHotbar';
+import { useHotbarStore, selectCastableGlyphs } from '../../lib/stores/hotbar_store';
 import { useGameStore } from '../../lib/stores/store';
 import { GameplayGlyph } from '../entities/GameplayGlyph';
 import { executeGlyphActivation, resolveGlyphElement, ELEMENTAL_COLORS } from '../engine/glyph_activation';
 import { SideTrainingDummy } from '../entities/SideTrainingDummy';
 import { DamageEngine } from '../engine/damage_engine';
+import { CHARACTER_SPRITES, UI_ASSETS, BACKGROUND_ASSETS, getPhenomenonSpriteSheetPath } from '../../lib/sprites/assetPaths';
+import { TILE_CONFIG, tilesToPx } from '../config/tile_config';
 
 const GLYPH_COLORS = ELEMENTAL_COLORS;
 
 export class TestingGroundSideScene extends Phaser.Scene {
   private height!: number;
   private width!: number;
+  public walkingSurfaceY!: number;
 
   private activeGlyphIndex: number = 0;
-  private selectedGlyphs: WorkshopGlyphItem[] = [];
+  private selectedGlyphs: (WorkshopGlyphItem | null)[] = [];
+  private unsubHotbarStore?: () => void;
   private placedGlyphs: GameplayGlyph[] = [];
   private placedGlyphColliders!: Phaser.Physics.Arcade.StaticGroup;
 
@@ -46,9 +50,7 @@ export class TestingGroundSideScene extends Phaser.Scene {
     const customEvt = event as CustomEvent;
     const { index, glyph } = customEvt.detail;
     this.activeGlyphIndex = index;
-    if (glyph) {
-      this.selectedGlyphs[index] = glyph;
-    }
+    this.selectedGlyphs[index] = glyph ?? null;
   };
 
   private onGlyphCast = (event: Event) => {
@@ -59,13 +61,16 @@ export class TestingGroundSideScene extends Phaser.Scene {
     // Update active hotbar slot with drawn glyph
     this.selectedGlyphs[this.activeGlyphIndex] = glyph;
 
-    // Cast projectile in the direction player is facing
+    // Cast projectile/phenomenon in the direction player is facing
     const isLeft = this.player ? this.player.flipX : false;
-    const originX = this.player ? this.player.x + (isLeft ? -45 : 45) : 200;
-    const originY = this.player ? this.player.y - 145 : 300;
+    const armOffsetX = tilesToPx(0.47);
+    const armOffsetY = tilesToPx(1.51);
+    const castDistance = tilesToPx(5.2);
+    const originX = this.player ? this.player.x + (isLeft ? -armOffsetX : armOffsetX) : tilesToPx(2.1);
+    const originY = this.player ? this.player.y - armOffsetY : tilesToPx(3.1);
     const targetX = this.player
-      ? (isLeft ? this.player.x - 500 : this.player.x + 500)
-      : 600;
+      ? (isLeft ? this.player.x - castDistance : this.player.x + castDistance)
+      : tilesToPx(6.25);
     const targetY = originY;
 
     executeGlyphActivation({
@@ -82,10 +87,15 @@ export class TestingGroundSideScene extends Phaser.Scene {
     super({ key: 'TestingGroundSideScene' });
   }
 
-  init(data: { glyphs: WorkshopGlyphItem[] }) {
-    this.selectedGlyphs = (data && data.glyphs && data.glyphs.length > 0)
-      ? data.glyphs
-      : [...STARTER_TESTING_GLYPHS];
+  init(_data?: { glyphs?: WorkshopGlyphItem[] }) {
+    this.selectedGlyphs = selectCastableGlyphs(useHotbarStore.getState().slots);
+    this.activeGlyphIndex = useHotbarStore.getState().activeIndex;
+
+    this.unsubHotbarStore?.();
+    this.unsubHotbarStore = useHotbarStore.subscribe((state) => {
+      this.selectedGlyphs = selectCastableGlyphs(state.slots);
+      this.activeGlyphIndex = state.activeIndex;
+    });
 
     // Listen for UI glyph selection and dynamic drawn spell casting
     window.addEventListener('glyph-hotbar-select', this.onGlyphSelect);
@@ -93,41 +103,65 @@ export class TestingGroundSideScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.image('side_wall', '/backgrounds/Dungeon_brick_wall_grey.png');
-    this.load.image('placeholder_glyph', '/assets/Scroll_Tile_4.1.png');
-    this.load.image('parchment_held', '/assets/parchment_held.png');
+    this.load.image('side_wall', BACKGROUND_ASSETS.DUNGEON_BRICK_GREY);
+    this.load.image('placeholder_glyph', UI_ASSETS.PLACEHOLDER_GLYPH);
+    this.load.image('parchment_held', UI_ASSETS.PARCHMENT_HELD);
     this.load.atlas('sigils', '/sigils/atlas/sigils-atlas.png', '/sigils/atlas/sigils-atlas.json');
-    this.load.spritesheet('player_idle', '/idle/alex_directional_spritesheet.png', {
+    this.load.spritesheet('player_idle', CHARACTER_SPRITES.ALEX.DIRECTIONAL_IDLE, {
       frameWidth: 256,
       frameHeight: 256,
       margin: 0,
       spacing: 0,
     });
     // Loading the walking/running sprite sheet (5888x256 -> 23 frames of 256x256)
-    this.load.spritesheet('player_walk', '/sprites/alex_walking_spritesheet_v2.png', {
+    this.load.spritesheet('player_walk', CHARACTER_SPRITES.ALEX.WALK, {
       frameWidth: 256,
       frameHeight: 256,
       margin: 0,
       spacing: 0,
     });
-    this.load.spritesheet('player_jump', '/sprites/alex_jumping_spritesheet.png', {
+    this.load.spritesheet('player_jump', CHARACTER_SPRITES.ALEX.JUMP, {
       frameWidth: 256,
       frameHeight: 256,
       margin: 0,
       spacing: 0,
     });
-    this.load.spritesheet('player_place_glyph', '/sprites/alex_place_spritesheet.png', {
+    this.load.spritesheet('player_place_glyph', CHARACTER_SPRITES.ALEX.PLACE_GLYPH, {
       frameWidth: 256,
       frameHeight: 256,
       margin: 0,
       spacing: 0,
     });
-    this.load.spritesheet('player_aim_glyph', '/sprites/alex_attack_spritesheet.png', {
+    this.load.spritesheet('player_aim_glyph', CHARACTER_SPRITES.ALEX.ATTACK_AIM, {
       frameWidth: 256,
       frameHeight: 256,
       margin: 0,
       spacing: 0,
     });
+
+    // Preload all Phenomenon VFX Spritesheets (4 Elements x 4 Shapes x 3 Variants = 48 Sheets)
+    const phenoElements = ['fire', 'water', 'earth', 'air'] as const;
+    const phenoShapes: Array<{ shape: string; frameSize: number }> = [
+      { shape: 'sphere', frameSize: 128 },
+      { shape: 'ring_vortex', frameSize: 256 },
+      { shape: 'lance_ray', frameSize: 256 },
+      { shape: 'wall', frameSize: 256 },
+    ];
+    const phenoVariants = ['activation', 'stationary', 'projectile'] as const;
+
+    for (const elem of phenoElements) {
+      for (const { shape, frameSize } of phenoShapes) {
+        for (const variant of phenoVariants) {
+          const texKey = `${elem}_${shape}_${variant}`;
+          this.load.spritesheet(texKey, getPhenomenonSpriteSheetPath(elem, shape, variant), {
+            frameWidth: frameSize,
+            frameHeight: frameSize,
+            margin: 0,
+            spacing: 0,
+          });
+        }
+      }
+    }
 
   }
 
@@ -211,58 +245,61 @@ export class TestingGroundSideScene extends Phaser.Scene {
   }
 
   create() {
-    // Enable gravity and prevent high-speed tunneling through ground
-    this.physics.world.gravity.y = 800;
+    // Enable gravity from standardized Tile Units config and prevent tunneling
+    this.physics.world.gravity.y = tilesToPx(TILE_CONFIG.GRAVITY_Y_TILES);
     this.physics.world.OVERLAP_BIAS = 24;
 
     // Turn on hitbox visualizer (debug graphics)
     this.physics.world.drawDebug = false;
-    /*  if (!this.physics.world.debugGraphic) {
-        this.physics.world.createDebugGraphic();
-      }*/
 
     // Generate textures at runtime (fallbacks only)
     this.generateTextures();
 
-    // Canvas dimensions are 1280x720 from config
-    this.width = this.game.config.width as number;
-    this.height = this.game.config.height as number;
+    // Arena dimensions derived from Tile Units & live screen size (prevents black bars on any viewport)
+    const viewW = this.scale.width || (this.game.config.width as number);
+    const viewH = this.scale.height || (this.game.config.height as number);
+    this.width = Math.max(tilesToPx(TILE_CONFIG.ARENA_WIDTH_TILES), viewW);
+    this.height = Math.max(tilesToPx(TILE_CONFIG.ARENA_MIN_HEIGHT_TILES), viewH);
+    this.physics.world.setBounds(0, 0, this.width, this.height);
 
-    // 1. Draw Background Wall (render behind everything)
-    const wall = this.add.image(0, 0, 'side_wall');
-    wall.setDisplaySize(this.width, this.height);
+    // 1. Draw Seamless Tiled Background Wall across the entire scrollable arena
+    const wall = this.add.tileSprite(0, 0, this.width, this.height, 'side_wall');
     wall.setOrigin(0, 0);
     wall.setDepth(-10);
 
     // 2. Setup Physics Floor
     this.floorGroup = this.physics.add.staticGroup();
 
-    // Individual visual tiles (96px wide, containing two 48px slabs matching Scroll_Tile.png)
-    const tileW = 96;
+    const tileW = tilesToPx(1); // 1 TU = 96px
+    const floorHeightPx = tilesToPx(TILE_CONFIG.FLOOR_HEIGHT_TILES); // 128px
     for (let x = 0; x < this.width + tileW; x += tileW) {
-      const floorTile = this.add.image(x + tileW / 2, this.height - 64, 'side_floor');
-      floorTile.setDisplaySize(tileW, 128);
+      const floorTile = this.add.image(x + tileW / 2, this.height - floorHeightPx / 2, 'side_floor');
+      floorTile.setDisplaySize(tileW, floorHeightPx);
       floorTile.setDepth(-1);
     }
 
-    // Walking surface: Flat horizontal floor at top of platform tiles (height - 128)
-    const walkingSurfaceY = this.height - 128;
-    const solidFloor = this.add.rectangle(this.width / 2, walkingSurfaceY + 64, this.width, 128);
+    // Walking surface: Flat horizontal floor at top of platform tiles
+    const walkingSurfaceY = this.height - floorHeightPx;
+    this.walkingSurfaceY = walkingSurfaceY;
+    const solidFloor = this.add.rectangle(this.width / 2, walkingSurfaceY + floorHeightPx / 2, this.width, floorHeightPx);
     this.physics.add.existing(solidFloor, true);
     this.floorGroup.add(solidFloor);
 
-    // 3. Props
-    const chest = this.add.image(1000, this.height - 128 - 32, 'side_chest');
-    chest.setDisplaySize(64, 64);
+    // 3. Props (positioned using Tile Units relative to floor)
+    const chest = this.add.image(tilesToPx(13.5), walkingSurfaceY - tilesToPx(0.33), 'side_chest');
+    chest.setDisplaySize(tilesToPx(0.67), tilesToPx(0.67));
 
-    const torch1 = this.add.image(300, 300, 'side_torch');
-    torch1.setDisplaySize(32, 64);
-    const torch2 = this.add.image(900, 300, 'side_torch');
-    torch2.setDisplaySize(32, 64);
+    const torchY = walkingSurfaceY - tilesToPx(2.8);
+    const torch1 = this.add.image(tilesToPx(3.5), torchY, 'side_torch');
+    torch1.setDisplaySize(tilesToPx(0.33), tilesToPx(0.67));
+    const torch2 = this.add.image(tilesToPx(10.5), torchY, 'side_torch');
+    torch2.setDisplaySize(tilesToPx(0.33), tilesToPx(0.67));
+    const torch3 = this.add.image(tilesToPx(16.5), torchY, 'side_torch');
+    torch3.setDisplaySize(tilesToPx(0.33), tilesToPx(0.67));
 
     // 3.5. Spawn Side Training Dummy for Combat & Phenomena testing
     this.dummy = new SideTrainingDummy(this, {
-      x: 880,
+      x: tilesToPx(8.5),
       y: walkingSurfaceY,
       maxHp: 1000,
       maxPoise: 100,
@@ -291,8 +328,8 @@ export class TestingGroundSideScene extends Phaser.Scene {
     });
 
     // 4. Character
-    // Spawn in the air above the floor (floor surface is at walkingSurfaceY)
-    this.player = this.physics.add.sprite(200, this.height - 260, 'player_idle', 2);
+    // Spawn above floor surface using standardized Tile Units
+    this.player = this.physics.add.sprite(tilesToPx(4.0), walkingSurfaceY - tilesToPx(1.5), 'player_idle', 2);
     // Align origin to bottom-center (feet anchored) so swapping animation frames never shifts vertical position
     this.player.setOrigin(0.5, 1);
     this.player.setCollideWorldBounds(true);
@@ -380,6 +417,45 @@ export class TestingGroundSideScene extends Phaser.Scene {
       repeat: 0,
     });
 
+    // Phenomenon spritesheet animations at 10Hz to match simulation tick rate
+    const phenoElements = ['fire', 'water', 'earth', 'air'];
+    const phenoShapes = ['sphere', 'ring_vortex', 'lance_ray', 'wall'];
+    for (const elem of phenoElements) {
+      for (const shape of phenoShapes) {
+        const actSheetKey = `${elem}_${shape}_activation`;
+        const actAnimKey = `${actSheetKey}_once`;
+        if (!this.anims.exists(actAnimKey) && this.textures.exists(actSheetKey)) {
+          const tex = this.textures.get(actSheetKey);
+          const endFrame = Math.max(0, tex.frameTotal - 2);
+          if (tex.frameTotal > 1) {
+            this.anims.create({
+              key: actAnimKey,
+              frames: this.anims.generateFrameNumbers(actSheetKey, { start: 0, end: endFrame }),
+              frameRate: 10,
+              repeat: 0,
+            });
+          }
+        }
+
+        for (const variant of ['stationary', 'projectile']) {
+          const sheetKey = `${elem}_${shape}_${variant}`;
+          const animKey = `${sheetKey}_loop`;
+          if (!this.anims.exists(animKey) && this.textures.exists(sheetKey)) {
+            const tex = this.textures.get(sheetKey);
+            const endFrame = Math.max(0, tex.frameTotal - 2);
+            if (tex.frameTotal > 1) {
+              this.anims.create({
+                key: animKey,
+                frames: this.anims.generateFrameNumbers(sheetKey, { start: 0, end: endFrame }),
+                frameRate: 10,
+                repeat: -1,
+              });
+            }
+          }
+        }
+      }
+    }
+
 
     // Inputs
     this.cursors = this.input.keyboard!.createCursorKeys();
@@ -393,12 +469,14 @@ export class TestingGroundSideScene extends Phaser.Scene {
     // Input for casting spell / activating glyph
     this.input.on('pointerdown', this.handlePointerDown, this);
 
-    //Setup Camera
+    // Setup Camera & Responsive Viewport Handling
     this.setupCamera();
     this.cameras.main.startFollow(this.player, true, 0.08, 0.08);
+    this.scale.on('resize', this.handleResize, this);
+    this.events.once('shutdown', this.handleShutdown, this);
   }
 
-  update(time: number, delta: number) {
+  update(_time: number, delta: number) {
     if (!this.player) return;
 
     // 1. Tick combat dummy phenomena & status effects (burning, poise recovery, etc.)
@@ -406,7 +484,7 @@ export class TestingGroundSideScene extends Phaser.Scene {
       this.dummy.tick(delta);
     }
 
-    const speed = 200;
+    const speed = tilesToPx(TILE_CONFIG.PLAYER_SPEED_TILES);
     let isMoving = false;
 
     const isPlacing = this.player.anims.currentAnim?.key === 'player_place_glyph' || this.player.anims.currentAnim?.key === 'player_pickup_glyph';
@@ -426,8 +504,10 @@ export class TestingGroundSideScene extends Phaser.Scene {
 
       if (this.aimGraphic) {
         const isLeft = this.player.flipX;
-        const startX = this.player.x + (isLeft ? -45 : 45);
-        const startY = this.player.y - 145;
+        const armOffsetX = tilesToPx(0.47);
+        const armOffsetY = tilesToPx(1.51);
+        const startX = this.player.x + (isLeft ? -armOffsetX : armOffsetX);
+        const startY = this.player.y - armOffsetY;
 
         // Tint reticle and trajectory line to match active glyph's element
         const activeGlyph = this.selectedGlyphs[this.activeGlyphIndex];
@@ -450,7 +530,7 @@ export class TestingGroundSideScene extends Phaser.Scene {
       Phaser.Input.Keyboard.JustDown(this.spaceKey);
 
     if (!this.isAiming && !isPlacing && jumpRequested && onGround) {
-      this.player.setVelocityY(-450);
+      this.player.setVelocityY(-tilesToPx(TILE_CONFIG.PLAYER_JUMP_VELOCITY_TILES));
     }
 
     // 3. Horizontal movement (allowed when not aiming or placing)
@@ -516,9 +596,42 @@ export class TestingGroundSideScene extends Phaser.Scene {
     }
   }
   private setupCamera() {
+    const viewW = this.scale.width || (this.game.config.width as number);
+    const viewH = this.scale.height || (this.game.config.height as number);
+    const effectiveZoom = Math.max(
+      TILE_CONFIG.DEFAULT_CAMERA_ZOOM,
+      viewW / this.width,
+      viewH / this.height
+    );
+
+    this.cameras.main.setViewport(0, 0, viewW, viewH);
     this.cameras.main.setBounds(0, 0, this.width, this.height);
-    this.cameras.main.setZoom(1.25);
-    this.cameras.main.centerOn(this.width / 2, this.height / 2 - 20);
+    this.cameras.main.setZoom(effectiveZoom);
+
+    const focusX = this.player && this.dummy
+      ? (this.player.x + this.dummy.x) / 2
+      : this.width / 2;
+    const focusY = this.walkingSurfaceY
+      ? this.walkingSurfaceY - tilesToPx(1.5)
+      : this.height / 2;
+    this.cameras.main.centerOn(focusX, focusY);
+  }
+
+  private handleResize(gameSize: Phaser.Structs.Size) {
+    if (!this.cameras?.main) return;
+    const viewW = gameSize.width || this.scale.width;
+    const viewH = gameSize.height || this.scale.height;
+    if (!viewW || !viewH) return;
+
+    const effectiveZoom = Math.max(
+      TILE_CONFIG.DEFAULT_CAMERA_ZOOM,
+      viewW / this.width,
+      viewH / this.height
+    );
+
+    this.cameras.main.setViewport(0, 0, viewW, viewH);
+    this.cameras.main.setBounds(0, 0, this.width, this.height);
+    this.cameras.main.setZoom(effectiveZoom);
   }
 
   private activeFeedbackPrompt: Phaser.GameObjects.Text | null = null;
@@ -584,10 +697,12 @@ export class TestingGroundSideScene extends Phaser.Scene {
   }
 
   /**
-   * Picks up the nearest placed glyph within generous range (96px horizontal, 64px vertical).
+   * Picks up the nearest placed glyph within standardized Tile Unit reach.
    */
   public pickupNearestGlyph(): boolean {
     const playerFeetY = this.player.body ? this.player.body.bottom : this.player.y;
+    const reachX = tilesToPx(TILE_CONFIG.GLYPH_PICKUP_RANGE_X_TILES);
+    const reachY = tilesToPx(TILE_CONFIG.GLYPH_PICKUP_RANGE_Y_TILES);
     let nearestGlyph: GameplayGlyph | null = null;
     let minDistance = Infinity;
 
@@ -595,7 +710,7 @@ export class TestingGroundSideScene extends Phaser.Scene {
       if (g.state === 'placed' && !g.isActivated) {
         const dx = Math.abs(this.player.x - g.x);
         const dy = Math.abs(playerFeetY - g.y);
-        if (dx <= 96 && dy <= 64) {
+        if (dx <= reachX && dy <= reachY) {
           const dist = dx + dy;
           if (dist < minDistance) {
             minDistance = dist;
@@ -609,7 +724,7 @@ export class TestingGroundSideScene extends Phaser.Scene {
     if (!nearestGlyph && this.selectedPlacedGlyph && !this.selectedPlacedGlyph.isActivated) {
       const dx = Math.abs(this.player.x - this.selectedPlacedGlyph.x);
       const dy = Math.abs(playerFeetY - this.selectedPlacedGlyph.y);
-      if (dx <= 96 && dy <= 64) {
+      if (dx <= reachX && dy <= reachY) {
         nearestGlyph = this.selectedPlacedGlyph;
       }
     }
@@ -618,7 +733,7 @@ export class TestingGroundSideScene extends Phaser.Scene {
       this.executePickup(nearestGlyph);
       return true;
     } else {
-      this.showFeedbackPrompt(this.player.x, this.player.y - 120, 'No glyph nearby to pick up');
+      this.showFeedbackPrompt(this.player.x, this.player.y - tilesToPx(1.25), 'No glyph nearby to pick up');
       return false;
     }
 
@@ -663,10 +778,10 @@ export class TestingGroundSideScene extends Phaser.Scene {
   }
 
   /**
-   * Activates a placed glyph selected by clicking if player is within reach
+   * Activates a placed glyph selected by clicking if player is within standardized Tile Unit reach
    */
   public handle_activation(): boolean {
-    const halfTileDistance = 64; // 128px / 2 = 64px
+    const activationRangePx = tilesToPx(TILE_CONFIG.GLYPH_ACTIVATION_RANGE_TILES);
     if (this.selectedPlacedGlyph && !this.selectedPlacedGlyph.isActivated) {
       const dist = Phaser.Math.Distance.Between(
         this.player.x,
@@ -675,12 +790,12 @@ export class TestingGroundSideScene extends Phaser.Scene {
         this.selectedPlacedGlyph.y
       );
 
-      if (dist <= halfTileDistance) {
-        console.log('[handle_activation] Activating selected placed glyph within 1/2 tile:', this.selectedPlacedGlyph.glyphName, 'dist:', dist.toFixed(1));
+      if (dist <= activationRangePx) {
+        console.log('[handle_activation] Activating selected placed glyph within reach:', this.selectedPlacedGlyph.glyphName, 'dist:', dist.toFixed(1));
         const activated = this.selectedPlacedGlyph.activate(this.selectedPlacedGlyph.uuid);
         return activated;
       } else {
-        console.log('[handle_activation] Player too far from selected glyph! Dist:', dist.toFixed(1), 'Required <=', halfTileDistance);
+        console.log('[handle_activation] Player too far from selected glyph! Dist:', dist.toFixed(1), 'Required <=', activationRangePx);
         this.showFeedbackPrompt(this.selectedPlacedGlyph.x, this.selectedPlacedGlyph.y - 24, 'Too far! (Walk closer)');
         return false;
       }
@@ -730,14 +845,16 @@ export class TestingGroundSideScene extends Phaser.Scene {
     const activeGlyph = this.selectedGlyphs[this.activeGlyphIndex];
     if (!activeGlyph) return;
 
-    // 1. Compute placement coordinates relative to player feet
+    // 1. Compute placement coordinates relative to player feet using Tile Units
     const isFacingLeft = direction ?? this.player.flipX;
-    const forwardOffset = 48; // Reaches right where Alex kneels down
+    const forwardOffset = tilesToPx(TILE_CONFIG.GLYPH_PLACE_OFFSET_TILES); // Reaches right where Alex kneels down
     const placeX = x ?? (isFacingLeft ? this.player.x - forwardOffset : this.player.x + forwardOffset);
 
-    // Floor walking surface is flat on top of tiles (height - 128)
-    const floorY = this.player.body ? this.player.body.bottom : (this.height - 128);
-    const placeY = y ?? (surface === 'ground' ? floorY - 2 : this.player.y - 30);
+    // Floor walking surface is flat on top of platform tiles
+    const floorY = this.player.body
+      ? this.player.body.bottom
+      : (this.walkingSurfaceY ?? (this.height - tilesToPx(TILE_CONFIG.FLOOR_HEIGHT_TILES)));
+    const placeY = y ?? (surface === 'ground' ? floorY - 2 : this.player.y - tilesToPx(0.31));
 
     // 2. Instantiate dedicated GameplayGlyph object in 'placed' state
     const placedGlyph = new GameplayGlyph(this, {
@@ -774,9 +891,11 @@ export class TestingGroundSideScene extends Phaser.Scene {
         this.player.setFlipX(isLeft);
         this.player.setVelocityX(0);
 
-        // Hand/chest release position
-        const armX = this.player.x + (isLeft ? -45 : 45);
-        const armY = this.player.y - 145;
+        // Hand/chest release position derived from Tile Units
+        const armOffsetX = tilesToPx(0.47);
+        const armOffsetY = tilesToPx(1.51);
+        const armX = this.player.x + (isLeft ? -armOffsetX : armOffsetX);
+        const armY = this.player.y - armOffsetY;
 
         // Delegate spell execution to the activation engine
         executeGlyphActivation({
@@ -793,34 +912,39 @@ export class TestingGroundSideScene extends Phaser.Scene {
     }
 
     // 2. Check if clicked on/near a placed glyph
+    const clickRadiusPx = tilesToPx(TILE_CONFIG.GLYPH_CLICK_RADIUS_TILES);
     for (const g of this.placedGlyphs) {
-      if (!g.isActivated && Phaser.Math.Distance.Between(pointer.worldX, pointer.worldY, g.x, g.y) <= 48) {
+      if (!g.isActivated && Phaser.Math.Distance.Between(pointer.worldX, pointer.worldY, g.x, g.y) <= clickRadiusPx) {
         if (this.selectedPlacedGlyph && this.selectedPlacedGlyph !== g) {
           this.selectedPlacedGlyph.select(false);
         }
         this.selectedPlacedGlyph = g;
         g.select(true);
 
-        // Check if player is within 1/2 tile (64px) to activate
+        // Check if player is within activation reach
         this.handle_activation();
         return;
       }
     }
 
-    // 3. If a placed glyph was selected, and player clicks while within 1/2 tile
+    // 3. If a placed glyph was selected, and player clicks while within activation reach
+    const activationRangePx = tilesToPx(TILE_CONFIG.GLYPH_ACTIVATION_RANGE_TILES);
     if (this.selectedPlacedGlyph && !this.selectedPlacedGlyph.isActivated) {
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, this.selectedPlacedGlyph.x, this.selectedPlacedGlyph.y);
-      if (dist <= 64) {
+      if (dist <= activationRangePx) {
         this.handle_activation();
         return;
       }
     }
   }
 
-
-  shutdown() {
+  private handleShutdown() {
     window.removeEventListener('glyph-hotbar-select', this.onGlyphSelect);
     window.removeEventListener('glyph-cast', this.onGlyphCast);
+    this.scale.off('resize', this.handleResize, this);
+    this.input.off('pointerdown', this.handlePointerDown, this);
+    this.unsubHotbarStore?.();
+    this.unsubHotbarStore = undefined;
     if (this.unsubCombatText) {
       this.unsubCombatText();
       this.unsubCombatText = undefined;
@@ -828,5 +952,9 @@ export class TestingGroundSideScene extends Phaser.Scene {
     if (this.dummy) {
       this.dummy.destroy();
     }
+  }
+
+  shutdown() {
+    this.handleShutdown();
   }
 }
