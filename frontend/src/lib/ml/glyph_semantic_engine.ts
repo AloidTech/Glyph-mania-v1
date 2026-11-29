@@ -498,7 +498,8 @@ export function isEnclosingCircleCandidate(
   canvasW: number,
   canvasH: number,
   cx: number,
-  cy: number
+  cy: number,
+  allCrops?: SegmentedCrop[]
 ): boolean {
   const { width, height, x, y } = crop.bbox;
   const minDim = Math.min(canvasW, canvasH);
@@ -520,6 +521,110 @@ export function isEnclosingCircleCandidate(
     if (distFromCenter >= minDim * 0.28) {
       return true;
     }
+  }
+
+  // 3. Size-independent hollow enclosing ring:
+  // Catches rings drawn smaller than 50% of minDim that still wrap most inner symbols
+  if (
+    allCrops &&
+    allCrops.length >= 3 &&
+    width >= Math.max(50, minDim * 0.20) &&
+    height >= Math.max(50, minDim * 0.20)
+  ) {
+    const aspect = width / (height || 1);
+    if (aspect >= 0.55 && aspect <= 1.8) {
+      let enclosedCount = 0;
+      const margin = 6;
+      for (const other of allCrops) {
+        if (other.index === crop.index) continue;
+        if (other.bbox.width >= width * 0.75 || other.bbox.height >= height * 0.75) continue;
+        if (
+          other.center.x >= x - margin &&
+          other.center.x <= x + width + margin &&
+          other.center.y >= y - margin &&
+          other.center.y <= y + height + margin
+        ) {
+          enclosedCount++;
+        }
+      }
+
+      if (enclosedCount >= Math.max(2, Math.ceil((allCrops.length - 1) * 0.5))) {
+        const ctx = crop.canvas.getContext('2d');
+        if (ctx) {
+          const cw = crop.canvas.width;
+          const ch = crop.canvas.height;
+          const imgData = ctx.getImageData(0, 0, cw, ch).data;
+          const midX = cw / 2;
+          const midY = ch / 2;
+          const innerR = Math.max(4, Math.min(width, height) * 0.22);
+          const innerR2 = innerR * innerR;
+          const startX = Math.max(0, Math.floor(midX - innerR));
+          const endX = Math.min(cw - 1, Math.ceil(midX + innerR));
+          const startY = Math.max(0, Math.floor(midY - innerR));
+          const endY = Math.min(ch - 1, Math.ceil(midY + innerR));
+
+          let inkSamples = 0;
+          let totalSamples = 0;
+          for (let py = startY; py <= endY; py += 2) {
+            for (let px = startX; px <= endX; px += 2) {
+              const dx = px - midX;
+              const dy = py - midY;
+              if (dx * dx + dy * dy <= innerR2) {
+                totalSamples++;
+                if (imgData[(py * cw + px) * 4 + 3] >= 20) {
+                  inkSamples++;
+                }
+              }
+            }
+          }
+
+          if (totalSamples > 0 && inkSamples / totalSamples < 0.02) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Checks whether a crop wraps around a cardinal anchor or spans substantially outside
+ * the central effector search region, so outer rings/frames are never claimed as effectors.
+ */
+function exceedsEffectorRegion(
+  crop: SegmentedCrop,
+  region: { left: number; right: number; top: number; bottom: number },
+  directions: DirectionSlots
+): boolean {
+  const { x, y, width, height } = crop.bbox;
+  const right = x + width;
+  const bottom = y + height;
+
+  for (const dir of Object.values(directions) as (SegmentedCrop | undefined)[]) {
+    if (!dir) continue;
+    if (
+      dir.center.x >= x &&
+      dir.center.x <= right &&
+      dir.center.y >= y &&
+      dir.center.y <= bottom
+    ) {
+      return true;
+    }
+  }
+
+  const regionW = Math.max(10, region.right - region.left);
+  const regionH = Math.max(10, region.bottom - region.top);
+  if (
+    width > regionW * 1.35 &&
+    height > regionH * 1.35 &&
+    x < region.left &&
+    right > region.right &&
+    y < region.top &&
+    bottom > region.bottom
+  ) {
+    return true;
   }
 
   return false;
@@ -559,7 +664,7 @@ export function classifyGlyphSpatialSlots(crops: SegmentedCrop[], w: number, h: 
   let glyphSpan = Math.min(w, h);
 
   const innerCrops = crops.filter(
-    (c) => !isEnclosingCircleCandidate(c, w, h, w / 2, h / 2) && (c.bbox.width < w * 0.55 || c.bbox.height < h * 0.55)
+    (c) => !isEnclosingCircleCandidate(c, w, h, w / 2, h / 2, crops) && (c.bbox.width < w * 0.55 || c.bbox.height < h * 0.55)
   );
   const pool = innerCrops.length > 0 ? innerCrops : crops;
 
@@ -606,7 +711,7 @@ export function classifyGlyphSpatialSlots(crops: SegmentedCrop[], w: number, h: 
   // Match each cardinal slot to the best aligned component
   for (const [slot, a] of Object.entries(target) as [keyof typeof target, number][]) {
     const ranked = items
-      .filter((x) => !used.has(x.index) && !isEnclosingCircleCandidate(x, w, h, center.x, center.y) && x.dist > minCardinalDist && x.bbox.width < w * 0.55 && x.bbox.height < h * 0.55)
+      .filter((x) => !used.has(x.index) && !isEnclosingCircleCandidate(x, w, h, center.x, center.y, crops) && x.dist > minCardinalDist && x.bbox.width < w * 0.55 && x.bbox.height < h * 0.55)
       .map((x) => ({
         ...x,
         score: angleDistance(x.angle, a) + Math.max(0, Math.min(1, (glyphSpan * 0.3) / x.dist)) * 0.15,
@@ -681,7 +786,8 @@ export function classifyGlyphSpatialSlots(crops: SegmentedCrop[], w: number, h: 
   const insideEffector = items.filter(
     (x) =>
       !used.has(x.index) &&
-      !isEnclosingCircleCandidate(x, w, h, center.x, center.y) &&
+      !isEnclosingCircleCandidate(x, w, h, center.x, center.y, crops) &&
+      !exceedsEffectorRegion(x, region, directions) &&
       inCentralEffectorZone(x) &&
       x.bbox.width < w * 0.55 &&
       x.bbox.height < h * 0.55
@@ -1216,7 +1322,7 @@ export async function recognizeCropCanvas(
   if (options?.role === 'effector') {
     candidateSigils = sigils.filter((s) => s.type === 'effector' || (s as any).sigilType === 'effector');
   } else if (options?.role === 'form') {
-    candidateSigils = sigils.filter((s) => (s.type === 'augmentor' && (s.augmentorType === 'form' || 'formType' in s)) || (s as any).sigilType === 'form');
+    candidateSigils = sigils.filter((s) => (s.type === 'augmentor' && (s.augmentorType === 'form' || !!s.formType)) || (s as any).sigilType === 'form');
   }
 
   const { savedWeights, trainedClassLabels, examples } = useTrainingStore.getState();
@@ -1424,7 +1530,7 @@ export async function analyzeGlyphComposition(sourceCanvas: HTMLCanvasElement): 
   const cx = spatial.center?.x ?? sourceCanvas.width / 2;
   const cy = spatial.center?.y ?? sourceCanvas.height / 2;
   const enclosingCircleCrops = rawCrops.filter((c) =>
-    isEnclosingCircleCandidate(c, sourceCanvas.width, sourceCanvas.height, cx, cy)
+    isEnclosingCircleCandidate(c, sourceCanvas.width, sourceCanvas.height, cx, cy, rawCrops)
   );
 
   // Prepare an inner canvas where outer enclosing circle strokes are cleanly erased,
@@ -1477,7 +1583,8 @@ export async function analyzeGlyphComposition(sourceCanvas: HTMLCanvasElement): 
   const candidateEffectorCrops = rawCrops.filter(
     (c) =>
       !usedCardinalIndices.has(c.index) &&
-      !isEnclosingCircleCandidate(c, sourceCanvas.width, sourceCanvas.height, cx, cy) &&
+      !isEnclosingCircleCandidate(c, sourceCanvas.width, sourceCanvas.height, cx, cy, rawCrops) &&
+      !exceedsEffectorRegion(c, spatial.region, d) &&
       inCentralEffectorZone(c) &&
       c.bbox.width < sourceCanvas.width * 0.55 &&
       c.bbox.height < sourceCanvas.height * 0.55
@@ -1500,7 +1607,8 @@ export async function analyzeGlyphComposition(sourceCanvas: HTMLCanvasElement): 
     const centerPool = rawCrops.filter(
       (c) =>
         !usedCardinalIndices.has(c.index) &&
-        !isEnclosingCircleCandidate(c, sourceCanvas.width, sourceCanvas.height, cx, cy) &&
+        !isEnclosingCircleCandidate(c, sourceCanvas.width, sourceCanvas.height, cx, cy, rawCrops) &&
+        !exceedsEffectorRegion(c, spatial.region, d) &&
         c.bbox.width < sourceCanvas.width * 0.55 &&
         c.bbox.height < sourceCanvas.height * 0.55 &&
         Math.hypot(c.center.x - cx, c.center.y - cy) <= Math.min(sourceCanvas.width, sourceCanvas.height) * 0.25
@@ -1541,7 +1649,8 @@ export async function analyzeGlyphComposition(sourceCanvas: HTMLCanvasElement): 
     // Available symbols strictly within the central effector zone (never cardinals or circles)
     const availableCrops = rawCrops.filter(
       (c) =>
-        !isEnclosingCircleCandidate(c, sourceCanvas.width, sourceCanvas.height, effCenter.x, effCenter.y) &&
+        !isEnclosingCircleCandidate(c, sourceCanvas.width, sourceCanvas.height, effCenter.x, effCenter.y, rawCrops) &&
+        !exceedsEffectorRegion(c, spatial.region, d) &&
         !usedCardinalIndices.has(c.index) &&
         inCentralEffectorZone(c) &&
         c.pixelCount >= Math.round(25 * dpr * dpr) &&

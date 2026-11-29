@@ -241,47 +241,25 @@ export function centerStrokesOnCanvas(
 // ---------------------------------------------------------------------------
 
 /**
- * Loads a glyph into the drawing pad.
- *
- * Priority:
- *   1. If `composition.strokes` (or root `strokes`) are present, replay them directly
- *      — this faithfully restores the exact drawing, centered on the canvas.
- *   2. If not directly attached, check the admin and workshop draft stores.
- *   3. Otherwise synthesise a complete formation using interpolated Atrament StrokeData
- *      (outer circle + effector circle + cardinal diamonds + diagonal X markers).
+ * Resolves vector StrokeData for a glyph, checking attached strokes, then
+ * admin/workshop stores, and finally synthesising compositional strokes.
  */
-export async function loadGlyphIntoCanvas(
-  canvasRef: DrawingCanvasRef | null,
-  glyph: WorkshopGlyphItem | AdminGlyphItem | any
-): Promise<boolean> {
-  if (!canvasRef) {
-    console.warn('[glyph_canvas_loader] No DrawingCanvasRef provided.');
-    return false;
-  }
-
-  const canvasEl = canvasRef.getCanvasElement();
-  if (!canvasEl) {
-    console.warn('[glyph_canvas_loader] Canvas element not available.');
-    return false;
-  }
-
-  const rect = canvasEl.getBoundingClientRect();
-  const parentRect = canvasEl.parentElement?.getBoundingClientRect();
-  const W = Math.round(rect.width || parentRect?.width || canvasEl.clientWidth || canvasEl.width || 500);
-  const H = Math.round(rect.height || parentRect?.height || canvasEl.clientHeight || canvasEl.height || 500);
-  if (canvasEl.width !== W || canvasEl.height !== H) {
-    canvasEl.width = W;
-    canvasEl.height = H;
-  }
+export async function resolveStrokesForGlyph(
+  glyph: WorkshopGlyphItem | AdminGlyphItem | any,
+  width = 420,
+  height = 300
+): Promise<StrokeData[]> {
+  if (!glyph) return [];
 
   // --- Path 1: replay saved vector strokes ---
   let rawStrokes: StrokeData[] | undefined =
     (glyph.composition?.strokes as StrokeData[] | undefined) ??
-    (glyph.composition as GlyphComposition | undefined)?.strokes as StrokeData[] | undefined;
+    ((glyph.composition as GlyphComposition | undefined)?.strokes as StrokeData[] | undefined) ??
+    (glyph.strokes as StrokeData[] | undefined);
 
   // Fallback: check stores if strokes were not attached to the catalog item
   if (!rawStrokes || !Array.isArray(rawStrokes) || rawStrokes.length === 0) {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && glyph.id) {
       try {
         const { useAdminGlyphsStore } = await import('../stores/admin_glyphs_store');
         const adminItem = useAdminGlyphsStore.getState().getGlyphById(glyph.id);
@@ -302,16 +280,13 @@ export async function loadGlyphIntoCanvas(
   }
 
   if (Array.isArray(rawStrokes) && rawStrokes.length > 0) {
-    const centeredStrokes = centerStrokesOnCanvas(rawStrokes, W, H);
-    canvasRef.loadStrokes(centeredStrokes);
-    return true;
+    return rawStrokes;
   }
 
   // --- Path 2: synthesise formation as pure Atrament strokes ---
-  console.log("Synthesised load")
-  const cx = W / 2;
-  const cy = H / 2;
-  const R = Math.min(W, H) * 0.38;
+  const cx = width / 2;
+  const cy = height / 2;
+  const R = Math.min(width, height) * 0.38;
 
   const inkColor = '#2a2421';
   const slotColor = '#4a3428';
@@ -361,23 +336,167 @@ export async function loadGlyphIntoCanvas(
     }
   }
 
-  // 4. Diagonal form augmentor slots (X markers at 4 corners)
+  // 4. Diagonal form augmentor slots (X markers at corners)
   const diagDist = R * 0.52;
   const diagSize = R * 0.22;
 
-  const diagSlots = [
-    { x: cx - diagDist, y: cy - diagDist }, // topLeft
-    { x: cx + diagDist, y: cy - diagDist }, // topRight
-    { x: cx - diagDist, y: cy + diagDist }, // bottomLeft
-    { x: cx + diagDist, y: cy + diagDist }, // bottomRight
+  const diagSlots: Array<{ key: 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'; x: number; y: number }> = [
+    { key: 'topLeft', x: cx - diagDist, y: cy - diagDist },
+    { key: 'topRight', x: cx + diagDist, y: cy - diagDist },
+    { key: 'bottomLeft', x: cx - diagDist, y: cy + diagDist },
+    { key: 'bottomRight', x: cx + diagDist, y: cy + diagDist },
   ];
 
+  const compForms = glyph.composition?.formAugmentors;
+  const hasExplicitForms =
+    compForms && typeof compForms === 'object' && Object.keys(compForms).length > 0;
+
   for (const s of diagSlots) {
-    all.push(...generateXMarkerStrokes(s.x, s.y, diagSize, slotColor, 2.5, t));
-    t += 80;
+    if (!hasExplicitForms || Boolean(compForms[s.key])) {
+      all.push(...generateXMarkerStrokes(s.x, s.y, diagSize, slotColor, 2.5, t));
+      t += 80;
+    }
   }
 
+  return all;
+}
+
+/**
+ * Loads a glyph into the drawing pad.
+ *
+ * Priority:
+ *   1. If `composition.strokes` (or root `strokes`) are present, replay them directly
+ *      — this faithfully restores the exact drawing, fitted and centered on the canvas.
+ *   2. If not directly attached, check the admin and workshop draft stores.
+ *   3. Otherwise synthesise a complete formation using interpolated Atrament StrokeData
+ *      (outer circle + effector circle + cardinal diamonds + diagonal X markers).
+ */
+export async function loadGlyphIntoCanvas(
+  canvasRef: DrawingCanvasRef | null,
+  glyph: WorkshopGlyphItem | AdminGlyphItem | any
+): Promise<boolean> {
+  if (!canvasRef) {
+    console.warn('[glyph_canvas_loader] No DrawingCanvasRef provided.');
+    return false;
+  }
+
+  const canvasEl = canvasRef.getCanvasElement();
+  if (!canvasEl) {
+    console.warn('[glyph_canvas_loader] Canvas element not available.');
+    return false;
+  }
+
+  const rect = canvasEl.getBoundingClientRect();
+  const parentRect = canvasEl.parentElement?.getBoundingClientRect();
+  const W = Math.round(rect.width || parentRect?.width || canvasEl.clientWidth || canvasEl.width || 500);
+  const H = Math.round(rect.height || parentRect?.height || canvasEl.clientHeight || canvasEl.height || 500);
+  if (canvasEl.width !== W || canvasEl.height !== H) {
+    canvasEl.width = W;
+    canvasEl.height = H;
+  }
+
+  const rawStrokes = await resolveStrokesForGlyph(glyph, W, H);
+  if (rawStrokes.length === 0) return false;
+
+  const fittedStrokes = fitStrokesToBox(rawStrokes, {
+    centerX: W / 2,
+    centerY: H / 2,
+    targetSize: Math.min(W, H) * 0.76 * (440 / 500) * 0.94,
+  });
+
   // Load everything as one batch — Atrament clears + replays atomically
-  canvasRef.loadStrokes(all);
+  canvasRef.loadStrokes(fittedStrokes, false);
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Fit-to-box (scale + centre) helper
+// ---------------------------------------------------------------------------
+
+export interface StrokeBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+}
+
+/**
+ * Bounding box of all ink-producing ("draw" mode) strokes, inflated by half of
+ * each stroke's weight so thick lines are fully contained. Eraser strokes are
+ * ignored because they never add ink. Returns null when there is nothing to measure.
+ */
+export function measureStrokeBounds(strokes: StrokeData[]): StrokeBounds | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const stroke of strokes ?? []) {
+    if (!stroke?.segments || stroke.mode === 'erase') continue;
+    const half = (stroke.weight ?? 0) / 2;
+    for (const seg of stroke.segments) {
+      const p = seg?.point;
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      if (p.x - half < minX) minX = p.x - half;
+      if (p.y - half < minY) minY = p.y - half;
+      if (p.x + half > maxX) maxX = p.x + half;
+      if (p.y + half > maxY) maxY = p.y + half;
+    }
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return null;
+  const width = maxX - minX;
+  const height = maxY - minY;
+  return { minX, minY, maxX, maxY, width, height, centerX: minX + width / 2, centerY: minY + height / 2 };
+}
+
+export interface FitStrokesOptions {
+  /** Canvas centre the glyph is centred on (defaults to the canvas centre). */
+  centerX: number;
+  centerY: number;
+  /** Side length (px) of the square the glyph must fit inside, e.g. the guide circle diameter. */
+  targetSize: number;
+  /** Never enlarge tiny scribbles by more than this factor (default 4). */
+  maxUpscale?: number;
+  /** Clamp for rescaled stroke weights so lines stay legible (default [1.5, 12]). */
+  minWeight?: number;
+  maxWeight?: number;
+}
+
+/**
+ * Uniformly scales and translates Atrament strokes so their ink bounding box
+ * fits inside a `targetSize` square centred on (centerX, centerY).
+ *
+ * - Aspect ratio is preserved (single scale factor) so circles stay circular.
+ * - Stroke weights scale with the geometry (clamped) so a glyph drawn with a
+ *   thick workshop brush doesn't look bloated on the small pad.
+ * - Idempotent: fitting already-fitted strokes is a no-op (within rounding).
+ */
+export function fitStrokesToBox(strokes: StrokeData[], options: FitStrokesOptions): StrokeData[] {
+  const bounds = measureStrokeBounds(strokes);
+  if (!bounds) return strokes;
+
+  const { centerX, centerY, targetSize, maxUpscale = 4, minWeight = 1.5, maxWeight = 12 } = options;
+  const longest = Math.max(bounds.width, bounds.height, 1);
+  const scale = Math.min(targetSize / longest, maxUpscale);
+
+  const round = (n: number) => Math.round(n * 100) / 100;
+
+  return strokes.map((stroke) => ({
+    ...stroke,
+    weight: stroke.mode === 'erase'
+      ? stroke.weight * scale
+      : Math.min(maxWeight, Math.max(minWeight, stroke.weight * scale)),
+    segments: (stroke.segments ?? []).map((seg) => ({
+      ...seg,
+      point: {
+        x: round(centerX + (seg.point.x - bounds.centerX) * scale),
+        y: round(centerY + (seg.point.y - bounds.centerY) * scale),
+      },
+    })),
+  }));
 }

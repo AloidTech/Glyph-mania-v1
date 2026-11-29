@@ -142,6 +142,7 @@ export interface TrainingStoreState {
   addExample: (sigilId: string, example: { vec: number[] | Float32Array; thumb: string }) => Promise<void>;
   removeExample: (sigilId: string, exampleId: string) => Promise<void> | void;
   clearExamplesForSigil: (sigilId: string) => Promise<void> | void;
+  renameSigilExamples: (oldSigilId: string, newSigilId: string) => void;
   clearAll: () => void;
   migrateAllExamplesToStorage: () => Promise<void>;
   syncAllExamplesToSupabase: () => Promise<{ total: number; synced: number }>;
@@ -336,6 +337,21 @@ export const useTrainingStore = create<TrainingStoreState>()(
         } catch (delErr) {
           console.error('Failed to clear training examples from Supabase:', delErr);
         }
+      },
+
+      renameSigilExamples: (oldSigilId, newSigilId) => {
+        if (!oldSigilId || !newSigilId || oldSigilId === newSigilId) return;
+        set((state) => {
+          const existing = state.examples[oldSigilId];
+          if (!existing) return state;
+          const nextExamples = { ...state.examples };
+          delete nextExamples[oldSigilId];
+          nextExamples[newSigilId] = [
+            ...(nextExamples[newSigilId] || []),
+            ...existing.map((ex) => ({ ...ex, sigilId: newSigilId })),
+          ];
+          return { examples: nextExamples };
+        });
       },
 
       clearAll: () => {
@@ -551,38 +567,58 @@ if (typeof window !== 'undefined') {
 
 // ===== Supabase Realtime Subscription for Training Examples =====
 let trainingExamplesChannel: ReturnType<typeof supabase.channel> | null = null;
+let trainingExamplesSubscriberCount = 0;
+let trainingExamplesCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+let hasWarnedTrainingRealtimeError = false;
 
 export function subscribeToRealtimeTrainingExamples(): () => void {
-  if (trainingExamplesChannel) {
-    supabase.removeChannel(trainingExamplesChannel);
+  trainingExamplesSubscriberCount += 1;
+  if (trainingExamplesCleanupTimer !== null) {
+    clearTimeout(trainingExamplesCleanupTimer);
+    trainingExamplesCleanupTimer = null;
   }
 
-  trainingExamplesChannel = supabase
-    .channel('training-examples-realtime')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'training_examples' },
-      async (payload) => {
-        console.log('[training_store] Realtime training_examples change:', payload.eventType);
-        try {
-          await useTrainingStore.getState().loadRemoteExamples();
-        } catch (err) {
-          console.error('[training_store] Failed to reload examples after realtime event:', err);
+  if (!trainingExamplesChannel) {
+    trainingExamplesChannel = supabase
+      .channel('training-examples-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'training_examples' },
+        async (payload) => {
+          console.log('[training_store] Realtime training_examples change:', payload.eventType);
+          try {
+            await useTrainingStore.getState().loadRemoteExamples();
+          } catch (err) {
+            console.warn('[training_store] Failed to reload examples after realtime event:', err);
+          }
         }
-      }
-    )
-    .subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        console.log('[training_store] Realtime training_examples subscription active.');
-      } else if (status === 'CHANNEL_ERROR') {
-        console.error('[training_store] Realtime training_examples subscription error.');
-      }
-    });
+      )
+      .subscribe((status, err) => {
+        if (trainingExamplesSubscriberCount <= 0) return;
+        if (status === 'SUBSCRIBED') {
+          hasWarnedTrainingRealtimeError = false;
+          console.log('[training_store] Realtime training_examples subscription active.');
+        } else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !hasWarnedTrainingRealtimeError) {
+          hasWarnedTrainingRealtimeError = true;
+          console.warn(
+            '[training_store] Realtime sync unavailable (using REST fallback).',
+            err?.message ?? ''
+          );
+        }
+      });
+  }
 
   return () => {
-    if (trainingExamplesChannel) {
-      supabase.removeChannel(trainingExamplesChannel);
-      trainingExamplesChannel = null;
+    trainingExamplesSubscriberCount = Math.max(0, trainingExamplesSubscriberCount - 1);
+    if (trainingExamplesSubscriberCount === 0 && trainingExamplesCleanupTimer === null) {
+      trainingExamplesCleanupTimer = setTimeout(() => {
+        trainingExamplesCleanupTimer = null;
+        if (trainingExamplesSubscriberCount === 0 && trainingExamplesChannel) {
+          const ch = trainingExamplesChannel;
+          trainingExamplesChannel = null;
+          void supabase.removeChannel(ch);
+        }
+      }, 150);
     }
   };
 }

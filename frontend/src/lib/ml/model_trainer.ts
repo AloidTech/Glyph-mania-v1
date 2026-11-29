@@ -157,7 +157,7 @@ export async function trainModel(options?: TrainingOptions) {
   );
 
   model.compile({
-    optimizer: tf.train.adam(0.001),
+    optimizer: (tf as any).train.adam(0.001),
     loss: 'categoricalCrossentropy',
     metrics: ['accuracy'],
   });
@@ -216,8 +216,8 @@ export async function trainModel(options?: TrainingOptions) {
     const serializedWeights = await Promise.all(
       model.getWeights().map(async (w, idx) => ({
         name: `weight_${idx}`,
-        shape: Array.from(w.shape),
-        values: Array.from(await w.data()),
+        shape: Array.from(w.shape) as number[],
+        values: Array.from(await w.data()) as number[],
       }))
     );
 
