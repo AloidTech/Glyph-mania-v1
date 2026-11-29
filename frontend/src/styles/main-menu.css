@@ -252,9 +252,11 @@
   position: absolute;
   right: clamp(1.5rem, 5vw, 4.5rem);
   bottom: clamp(1.5rem, 4vh, 3.5rem);
+  width: 240px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  text-align: center;
   z-index: 40;
   user-select: none;
   animation: fadeIn 0.8s var(--transition-smooth);
@@ -262,6 +264,8 @@
 
 /* Player Name Tag (Floating text above character like Minecraft) */
 .character-name-badge {
+  max-width: 100%;
+  box-sizing: border-box;
   background: rgba(44, 40, 38, 0.65);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
@@ -274,6 +278,10 @@
 }
 
 .character-name-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-display, var(--font-heading));
   font-size: 0.85rem;
   font-weight: 600;
@@ -286,7 +294,7 @@
 .character-stage {
   position: relative;
   width: 170px;
-  height: 220px;
+  height: 204px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -352,12 +360,14 @@
   position: relative;
   width: 256px;
   height: 256px;
+  flex-shrink: 0;
   transform: scale(0.85);
   transform-origin: bottom center;
-  margin-bottom: 8px;
+  margin-bottom: -8px;
   image-rendering: -webkit-optimize-contrast;
   image-rendering: crisp-edges;
   image-rendering: pixelated;
+  background-size: 2048px 256px;
   background-repeat: no-repeat;
   pointer-events: none;
   z-index: 3;
@@ -377,6 +387,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   gap: 0.45rem;
   padding: 0.65rem 1.4rem;
   background: var(--color-glass, rgba(244, 240, 230, 0.85));
@@ -430,12 +442,12 @@
 
   .character-stage {
     width: 130px;
-    height: 160px;
+    height: 148px;
   }
 
   .character-sprite-crop {
     transform: scale(0.65);
-    margin-bottom: 4px;
+    margin-bottom: -5px;
   }
 
   .pedestal-ring-outer {

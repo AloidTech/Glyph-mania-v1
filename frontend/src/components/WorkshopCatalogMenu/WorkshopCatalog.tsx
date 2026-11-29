@@ -58,10 +58,8 @@ export const WorkshopCatalog: React.FC<WorkshopCatalogProps> = ({
   // Filter glyph items by search query and element (and exclude active drawn glyph)
   const filterGlyphs = (items: WorkshopGlyphItem[]) => {
     return items.filter((g) => {
-      if (activeGlyphId && (g.id === activeGlyphId || g.id === 'active-workshop-glyph')) {
-        return false;
-      }
-      if (g.id === 'active-workshop-glyph') {
+      // Avoid duplicate rendering if the draft is also in the saved list
+      if (workshopDraft && g.id === workshopDraft.id) {
         return false;
       }
       const matchElem = filterElement === 'all' || g.element === filterElement;
@@ -303,8 +301,10 @@ export const WorkshopCatalog: React.FC<WorkshopCatalogProps> = ({
                         overflow: 'hidden',
                       }}>
                         <GlyphCard
-                          glyph={{ ...workshopDraft, isDraft: true }}
+                          glyph={{ ...workshopDraft, state: workshopDraft.state || 'draft', isDraft: true }}
                           isSelected={selectedGlyphs.some((g) => g.id === workshopDraft.id)}
+                          isActive={workshopDraft.id === activeGlyphId}
+                          isSelectingMode={selectedGlyphs.length > 0}
                           onToggleSelect={onToggleSelectGlyph}
                           onClick={onOpenGlyphDetails}
                           onSync={() => syncGlyph(workshopDraft as any)}
@@ -328,6 +328,8 @@ export const WorkshopCatalog: React.FC<WorkshopCatalogProps> = ({
                         key={glyph.id}
                         glyph={glyph}
                         isSelected={selectedGlyphs.some((g) => g.id === glyph.id)}
+                        isActive={glyph.id === activeGlyphId}
+                        isSelectingMode={selectedGlyphs.length > 0}
                         onToggleSelect={onToggleSelectGlyph}
                         onClick={onOpenGlyphDetails}
                         onSync={() => syncGlyph(glyph as any)}
@@ -370,6 +372,8 @@ export const WorkshopCatalog: React.FC<WorkshopCatalogProps> = ({
                       key={glyph.id}
                       glyph={glyph}
                       isSelected={selectedGlyphs.some((g) => g.id === glyph.id)}
+                      isActive={glyph.id === activeGlyphId}
+                      isSelectingMode={selectedGlyphs.length > 0}
                       onToggleSelect={onToggleSelectGlyph}
                       onClick={onOpenGlyphDetails}
                     />

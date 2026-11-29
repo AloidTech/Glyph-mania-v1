@@ -660,8 +660,9 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
         clear,
         undo,
         redo,
-        getStrokes: () => strokes,
-        isEmpty: () => strokes.length === 0,
+        // Read from the ref so callers see strokes synchronously right after loadStrokes/clear
+        getStrokes: () => strokesRef.current,
+        isEmpty: () => strokesRef.current.length === 0,
         loadStrokes,
         toDataURL: (type?: string, quality?: any) => {
           return canvasRef.current ? canvasRef.current.toDataURL(type, quality) : '';

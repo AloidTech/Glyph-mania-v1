@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { SignOutIcon, SignInIcon, UserCircleIcon } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabase/supabase';
 import { useAuth } from '../../lib/supabase/auth/useAuth';
+import { CHARACTER_SPRITES } from '../../lib/sprites/assetPaths';
 import toast from 'react-hot-toast';
 
 interface FrameRect {
@@ -34,11 +35,11 @@ export const CharacterRotatingStand: React.FC = () => {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const navigate = useNavigate();
 
-  // Automatic rotation tick (smooth ~6 frames per second when idle)
+  // Automatic rotation tick (~10 FPS idle, ~14 FPS hovered)
   useEffect(() => {
     if (isDragging) return;
 
-    const intervalTime = isHovered ? 120 : 180;
+    const intervalTime = isHovered ? 100 : 150;
     const timer = setInterval(() => {
       setFrameIndex((prev) => (prev + 1) % FRAMES.length);
     }, intervalTime);
@@ -57,8 +58,8 @@ export const CharacterRotatingStand: React.FC = () => {
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!isDragging) return;
     const deltaX = e.clientX - startX;
-    // Every 24px of drag rotates one frame
-    const frameOffset = Math.floor(deltaX / 24);
+    // Every 16px of drag rotates one frame
+    const frameOffset = Math.floor(deltaX / 16);
     const newIndex = (((startFrame + frameOffset) % FRAMES.length) + FRAMES.length) % FRAMES.length;
     setFrameIndex(newIndex);
   };
@@ -117,7 +118,7 @@ export const CharacterRotatingStand: React.FC = () => {
           <div
             className="character-sprite-crop"
             style={{
-              backgroundImage: `url('/sprites/alex_idle_rotation_spritesheet.png')`,
+              backgroundImage: `url('${CHARACTER_SPRITES.ALEX.IDLE_ROTATION}')`,
               backgroundPosition: `-${currentFrame.x}px -${currentFrame.y}px`,
             }}
           />

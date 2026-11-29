@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FloppyDisk, CircleNotch } from '@phosphor-icons/react';
 
 export interface UnsavedBadgeProps {
+  state?: 'draft' | 'editing' | 'saved';
   isDraft?: boolean;
   isUnsaved?: boolean;
   onClick?: (e: React.MouseEvent) => void | Promise<any>;
@@ -12,6 +13,7 @@ export interface UnsavedBadgeProps {
 }
 
 export const UnsavedBadge: React.FC<UnsavedBadgeProps> = ({
+  state,
   isDraft,
   isUnsaved,
   onClick,
@@ -22,16 +24,19 @@ export const UnsavedBadge: React.FC<UnsavedBadgeProps> = ({
 }) => {
   const [isSyncing, setIsSyncing] = useState(false);
 
+  const _isDraft = state === 'draft' || isDraft;
+  const _isUnsaved = state === 'editing' || isUnsaved;
+
   // If neither isDraft nor isUnsaved is truthy, don't render anything
-  if (!isDraft && !isUnsaved) return null;
+  if (!_isDraft && !_isUnsaved) return null;
 
   const isClickable = Boolean(onClick);
 
   const defaultTitle = isClickable
-    ? isDraft
+    ? _isDraft
       ? 'Unsaved Draft · Click to sync with database'
       : 'Unsaved Changes · Click to sync with database'
-    : isDraft
+    : _isDraft
     ? 'Unsaved Draft'
     : 'Unsaved Changes';
 

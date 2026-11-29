@@ -1,110 +1,24 @@
 /**
  * @file GlyphHotbar.tsx
  * @description Mage UI bottom glyph inventory selector hotbar.
- * Modeled after the classic RPG/Minecraft hotbar with 9 slots, elevated active metallic frame,
- * number keys (1-9) & mouse wheel selection, and an "Add" button routing to the Workshop.
+ * Displays 9 HotbarSlot entries (empty, draft, or castable glyph), supports
+ * number keys (1-9) and mouse wheel selection, quick slot removal (× button or right-click),
+ * and a "+" action that opens a new draft in the leftmost empty slot.
  */
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { PlusIcon, SparkleIcon } from '@phosphor-icons/react';
+import {
+  PlusIcon,
+  SparkleIcon,
+  PencilSimpleLineIcon,
+  XIcon,
+} from '@phosphor-icons/react';
 import { useGameStore } from '../../lib/stores/store';
-import type { WorkshopGlyphItem } from '../WorkshopCatalogMenu/GlyphCard';
+import { findFirstEmptySlot } from '../../lib/stores/hotbar_store';
+import { HOTBAR_SLOT_COUNT, type HotbarSlot } from '../../types/hotbar_types';
+import { STARTER_TESTING_GLYPHS } from '../../lib/glyph_helpers/starter_glyphs';
 
-export const STARTER_TESTING_GLYPHS: WorkshopGlyphItem[] = [
-  {
-    id: 'starter-fire-dash',
-    name: 'Ignis Dash',
-    description: 'High-velocity piercing flame projectile.',
-    element: 'fire',
-    tier: 1,
-    author: 'Sanctuary',
-    isPublic: true,
-    createdAt: 'Default',
-    confidenceScore: 0.98,
-    coverAsset: '/sigils/svg/eff-fire.svg',
-    composition: {
-      effector: { sigilId: 'eff-fire', label: 'Fire Effector', element: 'fire' },
-      directions: {
-        right: { sigilId: 'pos-right', label: 'East' },
-      },
-      formAugmentors: {
-        topLeft: { sigilId: 'form-dash', label: 'Dash', formType: 'dash' },
-      },
-      strokes: [],
-    },
-  },
-  {
-    id: 'starter-water-vortex',
-    name: 'Aqua Vortex',
-    description: 'Whirling vortex drawing surrounding energy inward.',
-    element: 'water',
-    tier: 1,
-    author: 'Sanctuary',
-    isPublic: true,
-    createdAt: 'Default',
-    confidenceScore: 0.95,
-    coverAsset: '/sigils/svg/eff-water.svg',
-    composition: {
-      effector: { sigilId: 'eff-water', label: 'Water Effector', element: 'water' },
-      directions: {
-        top: { sigilId: 'pos-up', label: 'North' },
-        bottom: { sigilId: 'pos-down', label: 'South' },
-      },
-      formAugmentors: {
-        topLeft: { sigilId: 'form-whirl', label: 'Whirl', formType: 'whirl' },
-      },
-      strokes: [],
-    },
-  },
-  {
-    id: 'starter-earth-aegis',
-    name: 'Terra Aegis',
-    description: 'Dense earthen bastion focused along cardinal anchors.',
-    element: 'earth',
-    tier: 1,
-    author: 'Sanctuary',
-    isPublic: true,
-    createdAt: 'Default',
-    confidenceScore: 0.92,
-    coverAsset: '/sigils/svg/eff-earth.svg',
-    composition: {
-      effector: { sigilId: 'eff-earth', label: 'Earth Effector', element: 'earth' },
-      directions: {
-        top: { sigilId: 'pos-up', label: 'North' },
-        right: { sigilId: 'pos-right', label: 'East' },
-        bottom: { sigilId: 'pos-down', label: 'South' },
-        left: { sigilId: 'pos-left', label: 'West' },
-      },
-      formAugmentors: {
-        topLeft: { sigilId: 'form-compress', label: 'Compress', formType: 'compress' },
-      },
-      strokes: [],
-    },
-  },
-  {
-    id: 'starter-air-gale',
-    name: 'Zephyr Gale',
-    description: 'Swift atmospheric burst propelling caster in chosen heading.',
-    element: 'air',
-    tier: 1,
-    author: 'Sanctuary',
-    isPublic: true,
-    createdAt: 'Default',
-    confidenceScore: 0.91,
-    coverAsset: '/sigils/svg/eff-air.svg',
-    composition: {
-      effector: { sigilId: 'eff-air', label: 'Air Effector', element: 'air' },
-      directions: {
-        top: { sigilId: 'pos-up', label: 'North' },
-        right: { sigilId: 'pos-right', label: 'East' },
-      },
-      formAugmentors: {
-        topLeft: { sigilId: 'form-dash', label: 'Dash', formType: 'dash' },
-      },
-      strokes: [],
-    },
-  },
-];
+export { STARTER_TESTING_GLYPHS };
 
 const ELEMENT_COLORS: Record<string, string> = {
   fire: '#ef4444',
@@ -115,44 +29,26 @@ const ELEMENT_COLORS: Record<string, string> = {
   shadow: '#6366f1',
 };
 
-interface GlyphHotbarProps {
-  onSelectGlyph?: (glyph: WorkshopGlyphItem | null, index: number) => void;
-  activeIndex?: number;
+export interface GlyphHotbarProps {
+  slots: HotbarSlot[];
+  activeIndex: number;
+  onSelectSlot: (index: number) => void;
+  onCreateDraftInFirstEmpty: () => void;
+  onRemoveSlot: (index: number) => void;
 }
 
 export const GlyphHotbar: React.FC<GlyphHotbarProps> = ({
-  onSelectGlyph,
-  activeIndex: controlledIndex,
+  slots,
+  activeIndex,
+  onSelectSlot,
+  onCreateDraftInFirstEmpty,
+  onRemoveSlot,
 }) => {
-  const setScreen = useGameStore((state) => state.setScreen);
-  const rawGlyphs = useGameStore((state) => state.selectedTestingGlyphs);
-
-  // Use stored glyphs, or fallback to starter glyphs if empty
-  const glyphs: WorkshopGlyphItem[] = (rawGlyphs && rawGlyphs.length > 0)
-    ? rawGlyphs
-    : STARTER_TESTING_GLYPHS;
-
-  const [internalActiveIndex, setInternalActiveIndex] = useState(0);
-  const activeIndex = controlledIndex !== undefined ? controlledIndex : internalActiveIndex;
   const glyphHeldState = useGameStore((state) => state.glyphHeldState);
-
-  useEffect(() => {
-    const handleExternalSelect = (e: Event) => {
-      const custom = e as CustomEvent;
-      if (typeof custom.detail?.index === 'number') {
-        setInternalActiveIndex(custom.detail.index);
-      }
-    };
-    window.addEventListener('glyph-hotbar-select', handleExternalSelect);
-    return () => {
-      window.removeEventListener('glyph-hotbar-select', handleExternalSelect);
-    };
-  }, []);
 
   const [bannerVisible, setBannerVisible] = useState(true);
   const bannerTimeoutRef = useRef<number | null>(null);
 
-  // Show banner briefly whenever selection changes
   const showBannerTemporarily = useCallback(() => {
     setBannerVisible(true);
     if (bannerTimeoutRef.current) clearTimeout(bannerTimeoutRef.current);
@@ -161,17 +57,31 @@ export const GlyphHotbar: React.FC<GlyphHotbarProps> = ({
     }, 2800);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (bannerTimeoutRef.current) clearTimeout(bannerTimeoutRef.current);
+    };
+  }, []);
+
+  const activeSlot: HotbarSlot = slots[activeIndex] ?? { kind: 'empty' };
+  const activeSlotKey =
+    activeSlot.kind === 'glyph'
+      ? `glyph:${activeSlot.glyph.id}`
+      : activeSlot.kind === 'draft'
+      ? `draft:${activeSlot.draft.id}`
+      : 'empty';
+
+  useEffect(() => {
+    showBannerTemporarily();
+  }, [activeIndex, activeSlotKey, showBannerTemporarily]);
+
   const selectSlot = useCallback(
     (index: number) => {
-      const boundedIndex = Math.max(0, Math.min(8, index));
-      setInternalActiveIndex(boundedIndex);
+      const boundedIndex = Math.max(0, Math.min(HOTBAR_SLOT_COUNT - 1, index));
       showBannerTemporarily();
-      const selectedItem = glyphs[boundedIndex] ?? null;
-      if (onSelectGlyph) {
-        onSelectGlyph(selectedItem, boundedIndex);
-      }
+      onSelectSlot(boundedIndex);
     },
-    [glyphs, onSelectGlyph, showBannerTemporarily]
+    [onSelectSlot, showBannerTemporarily]
   );
 
   // Keyboard number keys 1 through 9
@@ -188,7 +98,7 @@ export const GlyphHotbar: React.FC<GlyphHotbarProps> = ({
       }
 
       const num = parseInt(e.key, 10);
-      if (!isNaN(num) && num >= 1 && num <= 9) {
+      if (!isNaN(num) && num >= 1 && num <= HOTBAR_SLOT_COUNT) {
         e.preventDefault();
         selectSlot(num - 1);
       }
@@ -204,54 +114,133 @@ export const GlyphHotbar: React.FC<GlyphHotbarProps> = ({
       e.stopPropagation();
       e.preventDefault();
       if (e.deltaY > 0) {
-        // Scroll down -> next slot
-        selectSlot((activeIndex + 1) % 9);
+        selectSlot((activeIndex + 1) % HOTBAR_SLOT_COUNT);
       } else if (e.deltaY < 0) {
-        // Scroll up -> previous slot
-        selectSlot((activeIndex - 1 + 9) % 9);
+        selectSlot((activeIndex - 1 + HOTBAR_SLOT_COUNT) % HOTBAR_SLOT_COUNT);
       }
     },
     [activeIndex, selectSlot]
   );
 
-  const activeGlyph = glyphs[activeIndex] ?? null;
+  const isFull = findFirstEmptySlot(slots) === null;
 
   return (
     <div className="gameplay-hotbar-container" onWheel={handleWheel}>
-      {/* Floating Active Glyph Banner (Minecraft style item name floating above hotbar) */}
-      {bannerVisible && activeGlyph && (
+      {/* Floating Active Slot Banner above hotbar */}
+      {bannerVisible && activeSlot.kind !== 'empty' && (
         <div className="gameplay-hotbar-label-banner">
-          <span
-            className="gameplay-hotbar-label-element"
-            style={{ color: ELEMENT_COLORS[activeGlyph.element] || '#38bdf8' }}
-          >
-            {activeGlyph.element}
-          </span>
-          <span className="gameplay-hotbar-label-text">{activeGlyph.name}</span>
+          {activeSlot.kind === 'glyph' ? (
+            <>
+              <span
+                className="gameplay-hotbar-label-element"
+                style={{ color: ELEMENT_COLORS[activeSlot.glyph.element] || '#38bdf8' }}
+              >
+                {activeSlot.glyph.element}
+              </span>
+              <span className="gameplay-hotbar-label-text">{activeSlot.glyph.name}</span>
+            </>
+          ) : (
+            <>
+              <span
+                className="gameplay-hotbar-label-element"
+                style={{ color: '#f59e0b' }}
+              >
+                DRAFT
+              </span>
+              <span className="gameplay-hotbar-label-text">
+                {activeSlot.draft.sourceGlyph
+                  ? `${activeSlot.draft.sourceGlyph.name} (Edited)`
+                  : `Draft · Slot ${activeIndex + 1}`}
+              </span>
+            </>
+          )}
         </div>
       )}
 
       {/* Main 9-Slot Hotbar Strip */}
       <div className="gameplay-hotbar-strip">
-        {Array.from({ length: 9 }).map((_, i) => {
-          const glyph = glyphs[i];
+        {Array.from({ length: HOTBAR_SLOT_COUNT }).map((_, i) => {
+          const slot: HotbarSlot = slots[i] ?? { kind: 'empty' };
           const isActive = i === activeIndex;
-          const isSlotActiveMode = isActive && (glyphHeldState === 'aim' || glyphHeldState === 'place' || glyphHeldState === 'held');
+          const isSlotActiveMode =
+            isActive &&
+            slot.kind === 'glyph' &&
+            (glyphHeldState === 'aim' || glyphHeldState === 'place' || glyphHeldState === 'held');
+
+          const slotTitle =
+            slot.kind === 'glyph'
+              ? `${slot.glyph.name} (${String(slot.glyph.element).toUpperCase()}) - Press [${i + 1}] · Right-click to remove`
+              : slot.kind === 'draft'
+              ? `Draft · Slot ${i + 1} - Press [${i + 1}] · Right-click to discard`
+              : `Slot ${i + 1} (Empty) - Press [${i + 1}]`;
+
+          const slotClassNames = [
+            'gameplay-hotbar-slot',
+            slot.kind === 'empty' ? 'is-empty' : 'has-item',
+            slot.kind === 'draft' ? 'is-draft' : '',
+            isActive ? 'is-active' : '',
+            isSlotActiveMode ? 'is-held is-aiming' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
 
           return (
             <div
               key={`hotbar-slot-${i}`}
-              className={`gameplay-hotbar-slot ${glyph ? 'has-item' : 'is-empty'} ${isActive ? 'is-active' : ''} ${isSlotActiveMode ? 'is-held is-aiming' : ''}`}
+              className={slotClassNames}
               onClick={() => selectSlot(i)}
-              title={glyph ? `${glyph.name} (${glyph.element.toUpperCase()}) - Press [${i + 1}]` : `Slot ${i + 1}`}
+              onContextMenu={(e) => {
+                if (slot.kind !== 'empty') {
+                  e.preventDefault();
+                  onRemoveSlot(i);
+                }
+              }}
+              onMouseDown={(e) => {
+                if (e.button === 1 && slot.kind !== 'empty') {
+                  e.preventDefault();
+                  onRemoveSlot(i);
+                }
+              }}
+              title={slotTitle}
             >
-              {/* Glyph preview if slot contains a glyph */}
-              {glyph ? (
+              <span className="gameplay-hotbar-slot-number">{i + 1}</span>
+
+              {slot.kind !== 'empty' && (
+                <button
+                  type="button"
+                  className="gameplay-hotbar-slot-remove"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemoveSlot(i);
+                  }}
+                  title="Remove from slot (Right-click or click ×)"
+                  aria-label={`Remove slot ${i + 1}`}
+                >
+                  <XIcon size={11} weight="bold" />
+                </button>
+              )}
+
+              {slot.kind === 'glyph' ? (
                 <img
-                  src={glyph.coverAsset || '/sigils/svg/eff-fire.svg'}
-                  alt={glyph.name}
+                  src={slot.glyph.coverAsset || '/sigils/svg/eff-fire.svg'}
+                  alt={slot.glyph.name}
                   className="gameplay-hotbar-glyph-icon"
                 />
+              ) : slot.kind === 'draft' ? (
+                <>
+                  {slot.draft.previewUrl ? (
+                    <img
+                      src={slot.draft.previewUrl}
+                      alt="Draft glyph"
+                      className="gameplay-hotbar-glyph-icon is-draft-preview"
+                    />
+                  ) : (
+                    <div style={{ opacity: 0.78, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <PencilSimpleLineIcon size={20} weight="duotone" color="#f59e0b" />
+                    </div>
+                  )}
+                  <span className="gameplay-hotbar-draft-tag">DRAFT</span>
+                </>
               ) : (
                 <div style={{ opacity: 0.15 }}>
                   <SparkleIcon size={16} weight="duotone" color="#64748b" />
@@ -261,13 +250,22 @@ export const GlyphHotbar: React.FC<GlyphHotbarProps> = ({
           );
         })}
 
-        {/* Add Button Slot: Returns to Workshop */}
+        {/* Add Button Slot: Creates a draft in the leftmost available empty slot */}
         <button
           type="button"
-          className="gameplay-hotbar-add-slot"
-          onClick={() => setScreen('IN_GAME')}
-          title="Add or Craft More Glyphs in Workshop"
-          aria-label="Add or Craft More Glyphs in Workshop"
+          className={`gameplay-hotbar-add-slot ${isFull ? 'is-full' : ''}`}
+          disabled={isFull}
+          onClick={onCreateDraftInFirstEmpty}
+          title={
+            isFull
+              ? 'All 9 hotbar slots are occupied — remove a glyph or draft to create a new one'
+              : 'Create new glyph draft in leftmost empty slot'
+          }
+          aria-label={
+            isFull
+              ? 'All 9 hotbar slots are occupied — remove a glyph or draft to create a new one'
+              : 'Create new glyph draft in leftmost empty slot'
+          }
         >
           <PlusIcon size={22} weight="bold" />
         </button>

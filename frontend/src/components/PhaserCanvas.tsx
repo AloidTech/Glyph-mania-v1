@@ -8,7 +8,6 @@ export const PhaserCanvas: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const activeScreen = useGameStore((state) => state.activeScreen);
   const selectedTestingGlyphs = useGameStore((state) => state.selectedTestingGlyphs);
-  const testingGroundMode = useGameStore((state) => state.testingGroundMode);
 
   useEffect(() => {
     if (!gameRef.current && containerRef.current) {
@@ -31,25 +30,13 @@ export const PhaserCanvas: React.FC = () => {
       if (game.scene.isActive('MainMenuScene')) game.scene.stop('MainMenuScene');
       if (game.scene.isActive('GameScene')) game.scene.stop('GameScene');
 
-      const targetScene = 
-        testingGroundMode === 'ISOMETRIC' ? 'TestingGroundIsoScene' :
-        testingGroundMode === 'SIDE_VIEW' ? 'TestingGroundSideScene' :
-        'TestingGroundScene';
-
-      const otherTestingScenes = ['TestingGroundIsoScene', 'TestingGroundScene', 'TestingGroundSideScene'].filter(s => s !== targetScene);
-      otherTestingScenes.forEach(sceneKey => {
-        if (game.scene.isActive(sceneKey)) game.scene.stop(sceneKey);
-      });
-
-      if (!game.scene.isActive(targetScene)) {
-        game.scene.start(targetScene, { glyphs: selectedTestingGlyphs });
+      if (!game.scene.isActive('TestingGroundSideScene')) {
+        game.scene.start('TestingGroundSideScene', { glyphs: selectedTestingGlyphs });
       }
     } else if (activeScreen === 'IN_GAME' || activeScreen === 'PAUSED') {
       if (game.scene.isActive('MainMenuScene')) game.scene.stop('MainMenuScene');
-      ['TestingGroundIsoScene', 'TestingGroundScene', 'TestingGroundSideScene'].forEach(sceneKey => {
-        if (game.scene.isActive(sceneKey)) game.scene.stop(sceneKey);
-      });
-      
+      if (game.scene.isActive('TestingGroundSideScene')) game.scene.stop('TestingGroundSideScene');
+
       if (!game.scene.isActive('GameScene')) {
         game.scene.start('GameScene');
       }
@@ -60,15 +47,13 @@ export const PhaserCanvas: React.FC = () => {
       }
     } else {
       if (game.scene.isActive('GameScene')) game.scene.stop('GameScene');
-      ['TestingGroundIsoScene', 'TestingGroundScene', 'TestingGroundSideScene'].forEach(sceneKey => {
-        if (game.scene.isActive(sceneKey)) game.scene.stop(sceneKey);
-      });
+      if (game.scene.isActive('TestingGroundSideScene')) game.scene.stop('TestingGroundSideScene');
 
       if (!game.scene.isActive('MainMenuScene')) {
         game.scene.start('MainMenuScene');
       }
     }
-  }, [activeScreen, selectedTestingGlyphs, testingGroundMode]);
+  }, [activeScreen, selectedTestingGlyphs]);
 
   return (
     <div

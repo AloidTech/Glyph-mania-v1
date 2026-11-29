@@ -35,7 +35,7 @@ import { WorkshopGlyphItem } from '../WorkshopCatalogMenu/GlyphCard';
 import { GlyphDetailsPopup } from '../WorkshopCatalogMenu/GlyphDetailsPopup';
 import { ConfirmationModal } from '../Common/ConfirmationModal';
 import { loadGlyphIntoCanvas } from '../../lib/glyph_helpers/glyph_canvas_loader';
-import { saveGlyphApi } from '../../lib/apis/api';
+import { saveGlyphApi, editGlyphApi } from '../../lib/apis/api';
 import { syncGlyph } from '../../lib/admin_utils/sync_helpers';
 import { removeImageBackground } from '../../lib/admin_utils/background_remover';
 import { GlyphDiagnosticsOverlay } from '../DrawingPad/GlyphDiagnosticsOverlay';
@@ -100,19 +100,81 @@ export const WorkshopSceneUi: React.FC = () => {
   // --- Active Glyph (the drawn glyph on the atelier canvas) ---
   const [activeGlyph, setActiveGlyph] = useState<WorkshopGlyphItem | null>(null);
 
+  // Initialize activeGlyph on enter: load existing workshopDraft or create new empty one
+  useEffect(() => {
+    if (!activeGlyph) {
+      if (workshopDraft) {
+        // If the draft has no strokes and no cover asset, maybe it's empty
+        const liveStrokes = useWorkshopDraftStore.getState().activeStrokes;
+        const hasStrokes = (workshopDraftStrokes && workshopDraftStrokes.length > 0) || (liveStrokes && liveStrokes.length > 0);
+        if (!hasStrokes) {
+          clearWorkshopDraft();
+          const newDraftId = generateUUID();
+          const newDraft: WorkshopGlyphItem = {
+            id: newDraftId,
+            name: 'Unnamed Draft',
+            description: '',
+            element: 'fire',
+            tier: 1,
+            state: 'draft',
+            author: user?.email || 'You',
+            createdAt: 'Just now',
+            composition: { directions: {}, formAugmentors: {}, strokes: [] as any },
+          };
+          setActiveGlyph(newDraft);
+          setActiveGlyphId(newDraftId);
+          setWorkshopDraft(newDraft as any, []);
+        } else {
+          setActiveGlyph({
+            ...workshopDraft,
+            composition: {
+              ...(workshopDraft.composition as any),
+              strokes: liveStrokes?.length > 0 ? liveStrokes : (workshopDraftStrokes || []),
+            },
+            state: workshopDraft.state || 'draft',
+          });
+          setActiveGlyphId(workshopDraft.id);
+        }
+      } else {
+        const newDraftId = generateUUID();
+        const newDraft: WorkshopGlyphItem = {
+          id: newDraftId,
+          name: 'Unnamed Draft',
+          description: '',
+          element: 'fire',
+          tier: 1,
+          state: 'draft',
+          author: user?.email || 'You',
+          createdAt: 'Just now',
+          composition: { directions: {}, formAugmentors: {}, strokes: [] as any },
+        };
+        setActiveGlyph(newDraft);
+        setActiveGlyphId(newDraftId);
+        setWorkshopDraft(newDraft as any, []);
+      }
+    }
+  }, [activeGlyph, workshopDraft, workshopDraftStrokes, user, setActiveGlyphId, setWorkshopDraft, clearWorkshopDraft]);
+
+  // Reset active glyph on leaving the workshop scene unless navigating to TESTING_GROUND
+  useEffect(() => {
+    return () => {
+      const nextScreen = useGameStore.getState().activeScreen;
+      if (nextScreen !== 'TESTING_GROUND') {
+        clearLiveSession();
+        // If the draft was empty when closing, delete it
+        const draftStrokes = useWorkshopDraftStore.getState().workshopDraftStrokes;
+        if (!draftStrokes || draftStrokes.length === 0) {
+          clearWorkshopDraft();
+        }
+      }
+    };
+  }, [clearLiveSession, clearWorkshopDraft]);
+
   // --- Multi-select glyphs for Testing Ground (activeGlyph is default and 1st item) ---
   const [selectedGlyphs, setSelectedGlyphs] = useState<WorkshopGlyphItem[]>([]);
   const startTestingGround = useGameStore((state) => state.startTestingGround);
 
-  // Keep activeGlyph as the first element of selectedGlyphs whenever it updates
-  useEffect(() => {
-    if (activeGlyph) {
-      setSelectedGlyphs((prev) => {
-        const withoutActive = prev.filter((g) => g.id !== activeGlyph.id && g.id !== 'active-workshop-glyph');
-        return [activeGlyph, ...withoutActive];
-      });
-    }
-  }, [activeGlyph]);
+
 
   const handleToggleSelectGlyph = useCallback((glyph: WorkshopGlyphItem) => {
     setSelectedGlyphs((prev) => {
@@ -132,12 +194,10 @@ export const WorkshopSceneUi: React.FC = () => {
     startTestingGround(selectedGlyphs);
   }, [selectedGlyphs, startTestingGround]);
 
-  // --- Glyph Details Popup & Overwrite Warning State ---
+  // --- Glyph Details Popup State ---
   const [detailsGlyph, setDetailsGlyph] = useState<WorkshopGlyphItem | null>(null);
-  const [pendingLoadGlyph, setPendingLoadGlyph] = useState<WorkshopGlyphItem | null>(null);
-  const [isOverwriteModalOpen, setIsOverwriteModalOpen] = useState(false);
 
-  // Execute loading the glyph into the canvas pad
+  // Execute loading the glyph into the canvas pad (loads directly into activeGlyph, NOT into workshop draft)
   const executeLoadGlyph = useCallback(async (glyph: WorkshopGlyphItem) => {
     let targetGlyph = glyph;
     // If strokes were omitted from catalog item, resolve from admin store or workshop draft store
@@ -174,47 +234,28 @@ export const WorkshopSceneUi: React.FC = () => {
         setLiveStrokes(loadedStrokes);
       }
 
-      // Create a brand new draft copy rather than reusing the original glyph's ID
-      const newDraftId = generateUUID();
-      const draftCopyName = glyph.name.endsWith('(Copy)') || glyph.name.endsWith('(Draft)')
-        ? glyph.name
-        : `${glyph.name} (Copy)`;
-
-      const draftCopy: WorkshopGlyphItem = {
+      const loadedGlyph: WorkshopGlyphItem = {
         ...targetGlyph,
-        id: newDraftId,
-        name: draftCopyName,
-        description: glyph.description || 'Draft formation copied from catalog.',
-        isDraft: true,
-        author: user?.email || 'You',
-        createdAt: 'Just now',
+        state: targetGlyph.state || 'saved',
         composition: {
           ...targetGlyph.composition,
           strokes: loadedStrokes.length > 0 ? loadedStrokes : targetGlyph.composition?.strokes,
         },
       };
 
-      setActiveGlyph(draftCopy);
-      setActiveGlyphId(newDraftId);
-      setPendingLoadGlyph(null);
-      setIsOverwriteModalOpen(false);
+      setActiveGlyph(loadedGlyph);
+      setActiveGlyphId(loadedGlyph.id);
 
-      toast.success(`Loaded "${draftCopyName}" as a new draft!`);
+      toast.success(`Loaded "${loadedGlyph.name}"!`);
     } else {
       toast.error('Failed to load glyph into canvas.');
     }
   }, [user, setLiveStrokes, setActiveGlyphId]);
 
-  // Request loading glyph — checks for existing strokes to display safety warning modal
+  // Request loading glyph — directly loads into canvas without overwrite prompt
   const handleRequestLoadGlyph = useCallback((glyph: WorkshopGlyphItem) => {
-    const canvas = drawCanvasRef.current;
-    if (hasStrokes || (canvas && !canvas.isEmpty())) {
-      setPendingLoadGlyph(glyph);
-      setIsOverwriteModalOpen(true);
-    } else {
-      executeLoadGlyph(glyph);
-    }
-  }, [hasStrokes, executeLoadGlyph]);
+    executeLoadGlyph(glyph);
+  }, [executeLoadGlyph]);
 
   // --- Formation Diagram & Error Highlights State ---
   const [dismissedErrors, setDismissedErrors] = useState<Record<string, boolean>>({});
@@ -256,21 +297,22 @@ export const WorkshopSceneUi: React.FC = () => {
       }
 
       const currentDrawnGlyph: WorkshopGlyphItem = {
-        id: 'active-workshop-glyph',
-        name: 'Drawn Formation',
-        description: 'Active formation drawn on the workshop canvas.',
+        id: activeGlyph?.id || 'active-workshop-glyph',
+        name: activeGlyph?.name || 'Drawn Formation',
+        description: activeGlyph?.description || 'Active formation drawn on the workshop canvas.',
         element: detectedElement,
-        tier: 1,
+        tier: activeGlyph?.tier || 1,
         author: user?.email || 'You',
         isPublic: false,
-        createdAt: 'Now',
+        createdAt: activeGlyph?.createdAt || 'Now',
         confidenceScore: 0.88,
         coverAsset: croppedBase64,
+        state: activeGlyph?.state === 'saved' ? 'editing' : (activeGlyph?.state || 'draft'),
         composition: {
           ...buildCompositionFromAnalysis(result, resolveSigilId, detectedElement),
           strokes: drawCanvasRef.current?.getStrokes(),
         },
-        isDraft: true,
+        isDraft: activeGlyph ? activeGlyph.state !== 'saved' : true,
       };
       setActiveGlyph(currentDrawnGlyph);
 
@@ -296,7 +338,7 @@ export const WorkshopSceneUi: React.FC = () => {
     } finally {
       setIsProcessing(false);
     }
-  }, [user, sigils, resolveSigilId, drawCanvasRef]);
+  }, [user, sigils, resolveSigilId, drawCanvasRef, activeGlyph]);
 
   // Action for the Test Glyph button
   const handleTestGlyphAction = useCallback(async () => {
@@ -373,6 +415,7 @@ export const WorkshopSceneUi: React.FC = () => {
       confidenceScore: g.confidenceScore,
       coverAsset: g.coverAsset,
       composition: g.composition,
+      state: glyphDrafts[g.id] ? 'editing' : ((g as any).state || 'saved'),
       isDraft: !!glyphDrafts[g.id]
     }));
 
@@ -512,8 +555,8 @@ export const WorkshopSceneUi: React.FC = () => {
       <div className="game-scene-content">
         <WorkshopCatalog
           menuSigils={menuSigils}
-          myGlyphs={myGlyphs.filter((g) => g.id !== activeGlyph?.id && g.id !== 'active-workshop-glyph')}
-          publicGlyphs={publicGlyphs.filter((g) => g.id !== activeGlyph?.id && g.id !== 'active-workshop-glyph')}
+          myGlyphs={myGlyphs}
+          publicGlyphs={publicGlyphs}
           workshopDraft={workshopDraft}
           activeGlyphId={activeGlyph?.id}
           isLoading={isLoadingSigils || isLoadingGlyphs}
@@ -540,6 +583,12 @@ export const WorkshopSceneUi: React.FC = () => {
               } else {
                 clearLiveSession();
               }
+              setActiveGlyph((prev) => {
+                if (prev && prev.state === 'saved') {
+                  return { ...prev, state: 'editing' };
+                }
+                return prev;
+              });
             }}
           />
 
@@ -1123,6 +1172,7 @@ export const WorkshopSceneUi: React.FC = () => {
             confidenceScore: 0.95,
             coverAsset: added.coverAsset || `/sigils/svg/eff-${elem}.svg`,
             composition: added.composition,
+            state: 'saved',
           });
 
           // Store as current single workshop draft locally
@@ -1141,11 +1191,12 @@ export const WorkshopSceneUi: React.FC = () => {
               ...added.composition,
               strokes: currentStrokes,
             },
+            state: 'saved',
           }, currentStrokes);
 
           // 2. Attempt Edge Function save with the exact glyph ID
           try {
-            await saveGlyphApi({
+            const payload = {
               id: glyphId,
               name: added.name,
               description: added.description,
@@ -1154,7 +1205,13 @@ export const WorkshopSceneUi: React.FC = () => {
               isPublic: Boolean(data.isPublic),
               composition: added.composition,
               coverImageBase64: added.coverAsset,
-            });
+            };
+
+            if (activeGlyph?.state === 'draft') {
+              await saveGlyphApi(payload);
+            } else {
+              await editGlyphApi(payload);
+            }
             clearDraft(added.id);
             clearWorkshopDraft();
             await loadRemoteGlyphs();
@@ -1216,24 +1273,7 @@ export const WorkshopSceneUi: React.FC = () => {
         onToggleSelect={handleToggleSelectGlyph}
       />
 
-      {/* Reusable Canvas Overwrite Safety Confirmation Warning */}
-      <ConfirmationModal
-        isOpen={isOverwriteModalOpen}
-        title="Overwrite Drawing Pad?"
-        message={`Loading "${pendingLoadGlyph?.name || 'this glyph'}" will replace your current drawing strokes on the pad. Are you sure you want to proceed?`}
-        confirmLabel="Overwrite & Load"
-        cancelLabel="Keep Current Drawing"
-        isDanger={true}
-        onConfirm={() => {
-          if (pendingLoadGlyph) {
-            executeLoadGlyph(pendingLoadGlyph);
-          }
-        }}
-        onCancel={() => {
-          setPendingLoadGlyph(null);
-          setIsOverwriteModalOpen(false);
-        }}
-      />
+
     </div>
   );
 };

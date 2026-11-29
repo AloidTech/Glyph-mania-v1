@@ -69,7 +69,8 @@ export const SaveGlyphModal: React.FC<SaveGlyphModalProps> = ({
       setIsSaving(false);
       setAllowLocalDraftSave(false);
     }
-  }, [isOpen, defaultName, defaultDescription, defaultElement, defaultTier, defaultIsPublic, isSolid]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

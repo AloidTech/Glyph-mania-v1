@@ -32,6 +32,8 @@ export interface GlyphCardProps {
   glyph: WorkshopGlyphItem;
   onSync?: (e: React.MouseEvent) => void | Promise<any>;
   isSelected?: boolean;
+  isActive?: boolean;
+  isSelectingMode?: boolean;
   onToggleSelect?: (glyph: WorkshopGlyphItem) => void;
   onClick?: (glyph: WorkshopGlyphItem) => void;
 }
@@ -40,6 +42,8 @@ export const GlyphCard: React.FC<GlyphCardProps> = ({
   glyph,
   onSync,
   isSelected = false,
+  isActive = false,
+  isSelectingMode = false,
   onToggleSelect,
   onClick,
 }) => {
@@ -108,15 +112,20 @@ export const GlyphCard: React.FC<GlyphCardProps> = ({
       lastClickTimeRef.current = 0;
       onToggleSelect?.(glyph);
     } else {
-      // Single click -> open details popup
       lastClickTimeRef.current = now;
-      onClick?.(glyph);
+      if (isSelectingMode) {
+        // Single click in selecting mode -> toggle selection
+        onToggleSelect?.(glyph);
+      } else {
+        // Single click -> open details popup
+        onClick?.(glyph);
+      }
     }
   };
 
   return (
     <div
-      className={`glyph-card-compact ${isSelected ? 'selected' : ''} ${isPressing ? 'is-pressing' : ''}`}
+      className={`glyph-card-compact ${isSelected ? 'selected' : ''} ${isActive ? 'active-glyph' : ''} ${isPressing ? 'is-pressing' : ''}`}
       title={`${glyph.name} — Click to view details, double-click or hold to select`}
       onClick={handleClick}
       onPointerDown={handlePointerDown}
@@ -127,9 +136,9 @@ export const GlyphCard: React.FC<GlyphCardProps> = ({
       style={{
         position: 'relative',
         cursor: 'pointer',
-        border: isSelected ? '2px solid var(--color-primary, #b8860b)' : undefined,
-        background: isSelected ? 'rgba(184, 134, 11, 0.08)' : undefined,
-        boxShadow: isSelected ? '0 0 10px rgba(184, 134, 11, 0.25)' : undefined,
+        border: isActive ? '2px solid var(--color-accent, #00ced1)' : (isSelected ? '2px solid var(--color-primary, #b8860b)' : undefined),
+        background: isActive ? 'rgba(0, 206, 209, 0.08)' : (isSelected ? 'rgba(184, 134, 11, 0.08)' : undefined),
+        boxShadow: isActive ? '0 0 10px rgba(0, 206, 209, 0.3)' : (isSelected ? '0 0 10px rgba(184, 134, 11, 0.25)' : undefined),
         transition: 'all 0.18s ease',
         transform: isPressing ? 'scale(0.97)' : undefined,
         userSelect: 'none',
@@ -184,6 +193,7 @@ export const GlyphCard: React.FC<GlyphCardProps> = ({
 
       {/* Unsaved / Draft status badge positioned in the bottom-right corner */}
       <UnsavedBadge
+        state={glyph.state}
         isDraft={glyph.isDraft}
         isUnsaved={glyph.isUnsaved}
         className="status-icon-badge unsaved glyph-card-draft-badge"

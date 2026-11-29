@@ -1,38 +1,71 @@
 /**
  * @file MiniDrawingPad.tsx
  * @description Mage UI mini drawing pad powered by Atrament via the unified DrawingCanvas.
- * Features:
- * - Antique parchment scroll design with wooden dowel rollers.
- * - Cardinal arrow guidelines (North, South, East, West dashed lines with outward arrowheads).
- * - Horizontal Workshop toolbar at the top (Pen, Eraser, Undo, Redo, Clear, Close).
- * - High line smoothness (Atrament smoothing 0.88 + adaptive stroke).
- * - Closed state where the two wooden sticks come together touching each other.
- * - Open button badge on closed scroll to easily unroll.
- * - Canvas permanently mounted in the DOM so opening/closing never clears drawn strokes.
+ *
+ * The pad is a *view* over whatever occupies the active hotbar slot. Its behaviour is
+ * driven by the `phase` prop (see `MiniPadPhase`):
+ *   - `empty`   — active slot is empty: input is blocked and a "New draft" prompt is shown.
+ *   - `loading` — the pad is clearing and replaying the slot's strokes: input is blocked.
+ *   - `drawing` — the pad is live; edits belong to `phase.slotIndex`.
+ *
+ * Loaded strokes are uniformly scaled + centred so the glyph sits inside the
+ * guide circle with consistent padding, regardless of the canvas they were drawn on.
  */
 
-import React, { useRef, useState, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
+import React, { useRef, useCallback, useImperativeHandle, forwardRef, useState, useEffect } from 'react';
 import {
-  PenIcon,
-  EraserIcon,
-  ArrowArcLeftIcon,
-  ArrowArcRightIcon,
-  TrashIcon,
   ScrollIcon,
-  CaretUpIcon,
   Sparkle as SparkleIcon,
   CircleNotch as SpinnerIcon,
   CaretRightIcon,
+  PlusIcon,
+  PencilSimpleLineIcon,
 } from '@phosphor-icons/react';
 import type { StrokeData } from 'atrament';
 import { DrawingCanvas, DrawingCanvasRef } from '../DrawingCanvas';
 import { GlyphDiagnosticsOverlay } from '../DrawingPad/GlyphDiagnosticsOverlay';
 import type { CanvasSigilError } from '../../lib/glyph_helpers/glyph_solidity';
 import { useMiniPadDraftStore } from '../../lib/stores/minipad_draft_store';
+import { fitStrokesToBox } from '../../lib/glyph_helpers/glyph_canvas_loader';
 import { removeImageBackground, BackgroundRemovalOptions } from '../../lib/admin_utils/background_remover';
+import type { MiniPadPhase } from '../../types/hotbar_types';
 import toast from 'react-hot-toast';
 
+// ===== Layout constants (shared by the guide overlay and stroke fitting) =====
+
+/** Guide SVG is a 500-unit viewBox whose dashed ring has r=220 → ring diameter is 88% of the guide box. */
+const GUIDE_RING_RATIO = 440 / 500;
+/** Fitted glyphs fill this fraction of the guide ring diameter (leaves breathing room inside the ring). */
+const GLYPH_FILL_RATIO = 0.94;
+/** Minimum time the loading state is visible so slot switches read as a deliberate transition. */
+const MIN_LOADING_MS = 140;
+/** Fewer ink pixels than this (after erasing) counts as an "empty" drawing. */
+const NEGLIGIBLE_INK_PIXELS = 450;
+/** A draft whose ink strokes contain fewer points than this is treated as a stray mark. */
+const NEGLIGIBLE_POINT_COUNT = 8;
+
+export const computeGuideSize = (width: number, height: number) =>
+  Math.round(Math.min(height * 0.76, width * 0.8, height * 0.8));
+
+/** Cheap, canvas-free heuristic: are there (almost) no ink points? */
+export const strokesLookNegligible = (strokes: StrokeData[]): boolean => {
+  let points = 0;
+  for (const s of strokes) {
+    if (s.mode === 'erase') continue;
+    points += s.segments?.length ?? 0;
+    if (points >= NEGLIGIBLE_POINT_COUNT) return false;
+  }
+  return true;
+};
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 export interface MiniDrawingPadProps {
+  phase: MiniPadPhase;
+  /** True when the active slot has unsaved edits (shown in the status badge). */
+  isDirty?: boolean;
+  onCreateDraft?: () => void;
   className?: string;
   width?: number;
   height?: number;
@@ -48,19 +81,25 @@ export interface MiniDrawingPadProps {
 export interface MiniDrawingPadRef {
   getCanvasElement: () => HTMLCanvasElement | null;
   getSnapshot: (options?: BackgroundRemovalOptions) => Promise<string | null>;
+  getStrokes: () => StrokeData[];
+  isEmpty: () => boolean;
+  /** True when the pad has no meaningful ink (no strokes, a stray dot, or everything erased). */
+  isNegligible: () => boolean;
   clear: () => void;
   undo: () => void;
   redo: () => void;
-  getStrokes: () => StrokeData[];
-  isEmpty: () => boolean;
+  /** Clears the pad, then replays `strokes` fitted + centred inside the guide ring. */
+  loadGlyphStrokes: (strokes: StrokeData[]) => Promise<void>;
   openScroll: () => void;
   closeScroll: () => void;
-  loadStrokes: (strokes: StrokeData[]) => void;
 }
 
 export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>(
   (
     {
+      phase,
+      isDirty = false,
+      onCreateDraft,
       className = '',
       width = 420,
       height = 420,
@@ -68,7 +107,7 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
       onCastRune,
       isProcessing = false,
       errors = [],
-      dismissedErrors = {},
+      dismissedErrors,
       onDismissError,
       sessionId = 'mini-diag',
     },
@@ -77,27 +116,26 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
     const drawingCanvasRef = useRef<DrawingCanvasRef>(null);
     const isClosed = useMiniPadDraftStore((state) => state.isClosed);
     const setIsClosed = useMiniPadDraftStore((state) => state.setIsClosed);
-    const setLiveStrokes = useMiniPadDraftStore((state) => state.setLiveStrokes);
-    const clearLiveSession = useMiniPadDraftStore((state) => state.clearLiveSession);
 
     const [hasStrokes, setHasStrokes] = useState(false);
     const [localDismissed, setLocalDismissed] = useState<Record<string, boolean>>({});
-
+    const loadSeqRef = useRef(0);
     const activeDismissed = dismissedErrors ?? localDismissed;
     const handleDismiss = onDismissError ?? ((key: string) => setLocalDismissed((prev) => ({ ...prev, [key]: true })));
 
-    // Restore live draft strokes from persistent session on mount
+    const guideSize = computeGuideSize(width, height);
+    const isInteractive = phase.status === 'drawing';
+
+    // DrawingCanvas captures its onStrokesChange inside the Atrament init effect, so route
+    // through a ref to always reach the latest parent callback.
+    const onStrokesChangeRef = useRef(onStrokesChange);
     useEffect(() => {
-      const initialStrokes = useMiniPadDraftStore.getState().activeStrokes;
-      if (initialStrokes && initialStrokes.length > 0) {
-        const timer = setTimeout(() => {
-          if (drawingCanvasRef.current) {
-            drawingCanvasRef.current.loadStrokes(initialStrokes);
-            setHasStrokes(true);
-          }
-        }, 60);
-        return () => clearTimeout(timer);
-      }
+      onStrokesChangeRef.current = onStrokesChange;
+    }, [onStrokesChange]);
+
+    const handleStrokesChange = useCallback((strokes: StrokeData[]) => {
+      setHasStrokes(strokes.length > 0);
+      onStrokesChangeRef.current?.(strokes);
     }, []);
 
     const getSnapshot = useCallback(async (options?: BackgroundRemovalOptions): Promise<string | null> => {
@@ -118,54 +156,99 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
       return snapshot;
     }, []);
 
-    // Forward imperative ref
+    const countInkPixels = useCallback((): number => {
+      const canvas = drawingCanvasRef.current?.getCanvasElement();
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx || canvas.width === 0 || canvas.height === 0) return 0;
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const STEP = 2; // sample every 2nd pixel on both axes → each hit represents 4 pixels
+      let hits = 0;
+      for (let y = 0; y < canvas.height; y += STEP) {
+        for (let x = 0; x < canvas.width; x += STEP) {
+          if (data[(y * canvas.width + x) * 4 + 3] > 40) hits++;
+        }
+      }
+      return hits * STEP * STEP;
+    }, []);
+
+    const isNegligible = useCallback((): boolean => {
+      const strokes = drawingCanvasRef.current?.getStrokes() ?? [];
+      if (strokesLookNegligible(strokes)) return true;
+      // Strokes exist, but they may have been erased away — check the actual pixels.
+      return countInkPixels() < NEGLIGIBLE_INK_PIXELS;
+    }, [countInkPixels]);
+
+    const clear = useCallback(() => {
+      loadSeqRef.current++;
+      drawingCanvasRef.current?.clear();
+      setHasStrokes(false);
+    }, []);
+
+    const loadGlyphStrokes = useCallback(
+      async (strokes: StrokeData[]) => {
+        const canvas = drawingCanvasRef.current;
+        if (!canvas) return;
+        const seq = ++loadSeqRef.current;
+        canvas.clear();
+        setHasStrokes(false);
+
+        // Give the loading overlay a chance to paint before replaying (replay is synchronous).
+        await Promise.all([nextFrame(), delay(strokes.length > 0 ? MIN_LOADING_MS : 0)]);
+        if (loadSeqRef.current !== seq || !strokes.length) return;
+
+        const fitted = fitStrokesToBox(strokes, {
+          centerX: width / 2,
+          centerY: height / 2,
+          targetSize: guideSize * GUIDE_RING_RATIO * GLYPH_FILL_RATIO,
+        });
+        // autoCenter=false: fitting already centred the glyph on the guide
+        drawingCanvasRef.current?.loadStrokes(fitted, false);
+        setHasStrokes(true);
+      },
+      [width, height, guideSize]
+    );
+
     useImperativeHandle(
       ref,
       () => ({
         getCanvasElement: () => drawingCanvasRef.current?.getCanvasElement() ?? null,
         getSnapshot,
-        clear: () => {
-          drawingCanvasRef.current?.clear();
-          clearLiveSession();
-          setHasStrokes(false);
-        },
-        undo: () => drawingCanvasRef.current?.undo(),
-        redo: () => drawingCanvasRef.current?.redo(),
         getStrokes: () => drawingCanvasRef.current?.getStrokes() ?? [],
         isEmpty: () => drawingCanvasRef.current?.isEmpty() ?? true,
+        isNegligible,
+        clear,
+        undo: () => drawingCanvasRef.current?.undo(),
+        redo: () => drawingCanvasRef.current?.redo(),
+        loadGlyphStrokes,
         openScroll: () => setIsClosed(false),
         closeScroll: () => setIsClosed(true),
-        loadStrokes: (strokes: StrokeData[]) => {
-          drawingCanvasRef.current?.loadStrokes(strokes);
-          setHasStrokes(strokes.length > 0);
-          setLiveStrokes(strokes);
-        },
       }),
-      [getSnapshot, setIsClosed, setLiveStrokes, clearLiveSession]
+      [getSnapshot, isNegligible, clear, loadGlyphStrokes, setIsClosed]
     );
-
-    const handleStrokesChange = (strokes: StrokeData[]) => {
-      const active = strokes.length > 0;
-      setHasStrokes(active);
-      setLiveStrokes(strokes);
-      if (onStrokesChange) {
-        onStrokesChange(strokes);
-      }
-    };
 
     const handleTriggerCast = async () => {
       const canvas = drawingCanvasRef.current?.getCanvasElement();
       const strokes = drawingCanvasRef.current?.getStrokes() ?? [];
       if (canvas && onCastRune) {
         const trimmedSnapshot = await getSnapshot();
-        if (!trimmedSnapshot) return toast.error("No Glyph Snapshot!");
+        if (!trimmedSnapshot) return toast.error('No Glyph Snapshot!');
         onCastRune(canvas, strokes, trimmedSnapshot);
       }
     };
 
+    const canCast = isInteractive && hasStrokes && !isProcessing;
+
+    const badge = (() => {
+      if (phase.status === 'empty') return null;
+      const slotNo = phase.slotIndex + 1;
+      if (phase.source === 'draft') return { text: `Draft · Slot ${slotNo}${isDirty ? ' •' : ''}`, tone: 'draft' };
+      return { text: `${isDirty ? 'Editing glyph' : 'Glyph'} · Slot ${slotNo}${isDirty ? ' •' : ''}`, tone: isDirty ? 'draft' : 'glyph' };
+    })();
+
     return (
       <div
         className={`mini-scrollpad-container ${className} ${isClosed ? 'is-closed' : ''}`}
+        data-pad-status={phase.status}
         style={{
           '--scroll-w': `${width}px`,
           '--scroll-h': `${height + 60}px`,
@@ -194,10 +277,9 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
           tabIndex={isClosed ? 0 : undefined}
           title={isClosed ? 'Click to unroll scroll' : undefined}
         >
-          {/* Wooden Roller Top */}
           <div className="gameplay-scroll-roller-top" />
 
-          {/* Parchment Canvas Area: Canvas stays mounted so closing/opening NEVER clears strokes */}
+          {/* Parchment Canvas Area: Canvas stays mounted so closing/opening never clears strokes */}
           <div className="gameplay-scroll-parchment-body">
             <DrawingCanvas
               ref={drawingCanvasRef}
@@ -208,7 +290,7 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
               toolbarOrientation="vertical"
               showGuide={true}
               guideColor="rgba(145, 95, 30, 0.48)"
-              guideSize={`min(${Math.round(height * 0.76)}px, 80%)`}
+              guideSize={guideSize}
               brushColor="#221a14"
               backgroundColor="transparent"
               backgroundImage="/assets/parchment.png"
@@ -221,28 +303,24 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
                   <button
                     type="button"
                     className="tool-bar-item btn-cast-spell"
-                    disabled={!hasStrokes || isProcessing}
+                    disabled={!canCast}
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleTriggerCast()
+                      handleTriggerCast();
                     }}
-                    title={hasStrokes ? "Recognize & Cast Spell" : "Draw a glyph on parchment to cast"}
+                    title={canCast ? 'Recognize & Cast Spell' : 'Draw a glyph on parchment to cast'}
                     aria-label="Cast Spell"
                     style={{
-                      background: hasStrokes ? 'rgba(0, 136, 255, 0.2)' : 'transparent',
-                      color: hasStrokes ? '#00e5ff' : '#666',
-                      borderColor: hasStrokes ? '#00e5ff' : 'transparent',
-                      cursor: hasStrokes && !isProcessing ? 'pointer' : 'not-allowed',
+                      background: canCast ? 'rgba(0, 136, 255, 0.2)' : 'transparent',
+                      color: canCast ? '#00e5ff' : '#666',
+                      borderColor: canCast ? '#00e5ff' : 'transparent',
+                      cursor: canCast ? 'pointer' : 'not-allowed',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    {isProcessing ? (
-                      <SpinnerIcon size={18} className="spin" />
-                    ) : (
-                      <SparkleIcon size={18} weight="fill" />
-                    )}
+                    {isProcessing ? <SpinnerIcon size={18} className="spin" /> : <SparkleIcon size={18} weight="fill" />}
                   </button>
                   <button
                     type="button"
@@ -261,8 +339,41 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
               onStrokesChange={handleStrokesChange}
             />
 
-            {/* Modular SVG Error Bounding Boxes & Directional Suggestion Speech Bubbles Overlay */}
-            {errors && errors.length > 0 && (
+            {badge && (
+              <div className={`minipad-status-badge tone-${badge.tone}`} aria-live="polite">
+                {badge.text}
+              </div>
+            )}
+
+            {/* Phase overlays: block input while empty/loading (toolbar stays above at z-index 25) */}
+            {phase.status === 'loading' && (
+              <div className="minipad-phase-overlay is-loading" role="status" aria-label="Loading glyph">
+                <SpinnerIcon size={30} className="spin" />
+                <span>Unrolling glyph…</span>
+              </div>
+            )}
+
+            {phase.status === 'empty' && (
+              <div className="minipad-phase-overlay is-empty">
+                <PencilSimpleLineIcon size={30} weight="duotone" />
+                <span className="minipad-phase-title">Slot {phase.slotIndex + 1} is empty</span>
+                {onCreateDraft && (
+                  <button
+                    type="button"
+                    className="minipad-new-draft-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCreateDraft();
+                    }}
+                  >
+                    <PlusIcon size={14} weight="bold" /> New draft
+                  </button>
+                )}
+                <span className="minipad-phase-hint">or press + on the hotbar</span>
+              </div>
+            )}
+
+            {isInteractive && errors && errors.length > 0 && (
               <GlyphDiagnosticsOverlay
                 errors={errors}
                 canvasElement={drawingCanvasRef.current?.getCanvasElement()}
@@ -275,7 +386,6 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
             )}
           </div>
 
-          {/* Wooden Roller Bottom */}
           <div className="gameplay-scroll-roller-bottom" />
         </div>
       </div>
