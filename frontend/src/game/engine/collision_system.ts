@@ -7,6 +7,7 @@
  */
 
 import type { CombatEntity } from '../../types/phenomenon_types';
+import { tilesToPx } from '../config/tile_config';
 import { BasePhenomenon } from './phenomenon';
 import { DamageEngine } from './damage_engine';
 
@@ -69,19 +70,62 @@ export class CollisionSystem {
 
         // Check if on hit cooldown for this specific phenomenon
         const hitRec = records.find((r) => r.entity === entity);
-        const cooldownTicks = pheno.movementState.type === 'STATIONARY' ? 5 : 999; // Projectiles hit once; zones pulse every 0.5s
+        const cooldownTicks = pheno.getHitCooldownTicks();
 
         if (hitRec && currentTick - hitRec.lastHitTick < cooldownTicks) {
           continue;
         }
 
-        // Distance check in isometric Tile Units
-        const dx = pheno.currentPosition.x - entity.isoX;
-        const dy = pheno.currentPosition.y - entity.isoY;
-        const distSq = dx * dx + dy * dy;
-        const hitRadius = (pheno.blueprint.shape.radius || 1.0) + (entity.radius || 0.3);
+        // Shape-aware collision in world pixels from standardized Tile Units
+        const entX = entity.isoX ?? (entity.tileX !== undefined ? tilesToPx(entity.tileX) : 0);
+        const entY = entity.isoY ?? (entity.tileY !== undefined ? tilesToPx(entity.tileY) : 0);
+        const phenoX = pheno.currentPosition.x;
+        const phenoY = pheno.currentPosition.y;
 
-        if (distSq <= hitRadius * hitRadius) {
+        const phenoRadiusPx =
+          pheno.blueprint.shape.radiusTiles !== undefined
+            ? tilesToPx(pheno.blueprint.shape.radiusTiles)
+            : (pheno.blueprint.shape.radius || tilesToPx(0.5));
+        const entityRadiusPx =
+          entity.radiusTiles !== undefined
+            ? tilesToPx(entity.radiusTiles)
+            : (entity.radius || tilesToPx(0.35));
+
+        const shapeType = pheno.blueprint.shape.shapeType;
+        let isOverlapping = false;
+
+        if (shapeType === 'RING_VORTEX') {
+          // Oriented cylindrical vortex tube aligned with pheno.directionVector (horizontal by default)
+          const halfTubeLen = Math.max(tilesToPx(0.95), phenoRadiusPx * 0.85);
+          const halfTubeRadius = Math.max(tilesToPx(0.55), phenoRadiusPx * 0.5);
+          const ux = pheno.directionVector.x;
+          const uy = pheno.directionVector.y;
+          const relX = entX - phenoX;
+          const relY = entY - phenoY;
+          const along = relX * ux + relY * uy;
+          const perp = -relX * uy + relY * ux;
+          const clampedAlong = Math.max(-halfTubeLen, Math.min(halfTubeLen, along));
+          const clampedPerp = Math.max(-halfTubeRadius, Math.min(halfTubeRadius, perp));
+          const dAlong = along - clampedAlong;
+          const dPerp = perp - clampedPerp;
+          isOverlapping = dAlong * dAlong + dPerp * dPerp <= entityRadiusPx * entityRadiusPx;
+        } else if (shapeType === 'WALL') {
+          // Bottom-anchored elemental wall / battering rampart box [phenoY - wallH, phenoY]
+          const halfWallW = Math.max(tilesToPx(0.42), phenoRadiusPx * 0.52);
+          const wallH = Math.max(tilesToPx(1.85), phenoRadiusPx * 2.15);
+          const closestX = Math.max(phenoX - halfWallW, Math.min(entX, phenoX + halfWallW));
+          const closestY = Math.max(phenoY - wallH, Math.min(entY, phenoY));
+          const cdx = entX - closestX;
+          const cdy = entY - closestY;
+          isOverlapping = cdx * cdx + cdy * cdy <= entityRadiusPx * entityRadiusPx;
+        } else {
+          const dx = phenoX - entX;
+          const dy = phenoY - entY;
+          const hitRadiusPx = phenoRadiusPx + entityRadiusPx;
+          isOverlapping = dx * dx + dy * dy <= hitRadiusPx * hitRadiusPx;
+        }
+
+        if (isOverlapping) {
           // Record hit
           if (hitRec) {
             hitRec.lastHitTick = currentTick;
@@ -94,7 +138,7 @@ export class CollisionSystem {
             entity,
             pheno.blueprint.baseHitDamage,
             pheno.blueprint.visual.elementId,
-            pheno.blueprint.statusPayloads
+            pheno.getStatusPayloads()
           );
 
           // Handle Penetration

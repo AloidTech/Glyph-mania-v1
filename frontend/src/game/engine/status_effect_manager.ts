@@ -6,6 +6,8 @@
 
 import type { CombatEntity, StatusEffectPayload, ActiveStatusEffect } from '../../types/phenomenon_types';
 import { DamageEngine } from './damage_engine';
+import { GAME_TICK_CONFIG } from './tick_engine';
+import { tilesToPx } from '../config/tile_config';
 
 export class StatusEffectManager {
   /**
@@ -24,6 +26,8 @@ export class StatusEffectManager {
       entity.stats.activeEffects[existingIndex].tickDamage = payload.tickDamage;
       entity.stats.activeEffects[existingIndex].intervalTicks = payload.intervalTicks;
       entity.stats.activeEffects[existingIndex].magnitude = payload.magnitude;
+      entity.stats.activeEffects[existingIndex].attributes = payload.attributes;
+      entity.stats.activeEffects[existingIndex].originContext = payload.originContext;
     } else {
       // Add new active effect
       const newActive: ActiveStatusEffect = {
@@ -32,6 +36,8 @@ export class StatusEffectManager {
         intervalTicks: payload.intervalTicks,
         durationTicks: payload.durationTicks,
         magnitude: payload.magnitude,
+        attributes: payload.attributes,
+        originContext: payload.originContext,
         remainingTicks: payload.durationTicks,
         ticksSinceLastTrigger: 0,
       };
@@ -63,11 +69,20 @@ export class StatusEffectManager {
       effect.remainingTicks--;
       effect.ticksSinceLastTrigger++;
 
+      // Per-tick attribute handlers (PUSH_PULL displacement runs every tick while effect is active)
+      this.applyTickAttributes(entity, effect);
+
       // Periodic DoT trigger
       if (effect.ticksSinceLastTrigger >= effect.intervalTicks) {
         effect.ticksSinceLastTrigger = 0;
         if (effect.tickDamage > 0) {
-          DamageEngine.processPeriodicDamage(entity, effect.tickDamage, effect.effectType);
+          const bypass = effect.attributes?.find((a) => a.type === 'BYPASS_ARMOR');
+          DamageEngine.processPeriodicDamage(
+            entity,
+            effect.tickDamage,
+            effect.effectType,
+            bypass && bypass.type === 'BYPASS_ARMOR' ? bypass.fraction : 0
+          );
         }
       }
 
@@ -80,6 +95,45 @@ export class StatusEffectManager {
 
     if (statsChanged) {
       this.recalculateStats(entity);
+    }
+  }
+
+  /**
+   * Handles attributes that act every tick. PUSH_PULL: for each target, the direction is computed
+   * from the origin to that target's own position, then a velocity of strengthTilesPerSec is applied.
+   */
+  private static applyTickAttributes(entity: CombatEntity, effect: ActiveStatusEffect): void {
+    if (!effect.attributes || !effect.originContext || !entity.applyForce) return;
+    const dtSec = GAME_TICK_CONFIG.TICK_DELTA_SEC;
+
+    for (const attr of effect.attributes) {
+      if (attr.type !== 'PUSH_PULL') continue;
+
+      const origin =
+        attr.origin === 'ACTIVATION_CENTER'
+          ? effect.originContext.activationCenter
+          : effect.originContext.phenoCenter;
+
+      const dx = entity.isoX - origin.x;
+      const dy = entity.isoY - origin.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1) continue; // exactly on origin: no defined direction
+
+      const nx = dx / dist; // unit vector origin -> target
+      const ny = dy / dist;
+      let speedPx = tilesToPx(attr.strengthTilesPerSec);
+
+      let vx: number;
+      let vy: number;
+      if (attr.mode === 'PUSH') {
+        vx = nx * speedPx;
+        vy = ny * speedPx;
+      } else {
+        speedPx = Math.min(speedPx, dist / dtSec); // never overshoot the origin
+        vx = -nx * speedPx;
+        vy = -ny * speedPx;
+      }
+      entity.applyForce(vx, vy, dtSec);
     }
   }
 

@@ -15,6 +15,7 @@ import type {
 import { DamageEngine } from '../engine/damage_engine';
 import { StatusEffectManager } from '../engine/status_effect_manager';
 import { CollisionSystem } from '../engine/collision_system';
+import { TILE_CONFIG, tilesToPx, tilesToPxFloat, pxToTiles } from '../config/tile_config';
 
 export interface SideTrainingDummyConfig {
   x: number;
@@ -25,7 +26,8 @@ export interface SideTrainingDummyConfig {
 }
 
 export class SideTrainingDummy extends Phaser.GameObjects.Container implements CombatEntity {
-  public radius: number = 32;
+  public radiusTiles: number = TILE_CONFIG.DUMMY_RADIUS_TILES;
+  public radius: number = tilesToPx(TILE_CONFIG.DUMMY_RADIUS_TILES);
   public stats: EntityStats;
 
   // Visual sub-elements
@@ -41,9 +43,11 @@ export class SideTrainingDummy extends Phaser.GameObjects.Container implements C
   private wobbleTween?: Phaser.Tweens.Tween;
   private isRecovering: boolean = false;
   private tickAccumulator: number = 0;
+  private baseY: number;
 
   constructor(scene: Phaser.Scene, config: SideTrainingDummyConfig) {
     super(scene, config.x, config.y);
+    this.baseY = config.y;
 
     const maxHp = config.maxHp ?? 1000;
     const maxPoise = config.maxPoise ?? 100;
@@ -104,16 +108,29 @@ export class SideTrainingDummy extends Phaser.GameObjects.Container implements C
     scene.physics.add.existing(this, true); // true = StaticBody (immovable)
     const body = this.body as Phaser.Physics.Arcade.StaticBody;
     if (body) {
-      // 64px wide by 140px tall hitbox covering torso and head
-      body.setSize(64, 140);
-      body.setOffset(-32, -140);
+      const bodyW = tilesToPx(TILE_CONFIG.DUMMY_HITBOX_W_TILES);
+      const bodyH = tilesToPx(TILE_CONFIG.DUMMY_HITBOX_H_TILES);
+      body.setSize(bodyW, bodyH);
+      body.setOffset(-bodyW / 2, -bodyH);
     }
 
     // 4. Register with central collision system
     CollisionSystem.registerEntity(this);
   }
 
-  // CombatEntity coordinate compatibility
+  // CombatEntity standardized Tile Unit + legacy coordinate compatibility
+  public get tileX(): number {
+    return pxToTiles(this.x);
+  }
+  public set tileX(val: number) {
+    this.x = tilesToPxFloat(val);
+  }
+  public get tileY(): number {
+    return pxToTiles(this.y - tilesToPx(TILE_CONFIG.DUMMY_HITBOX_H_TILES * 0.5));
+  }
+  public set tileY(val: number) {
+    this.y = tilesToPxFloat(val) + tilesToPx(TILE_CONFIG.DUMMY_HITBOX_H_TILES * 0.5);
+  }
   public get isoX(): number {
     return this.x;
   }
@@ -121,10 +138,10 @@ export class SideTrainingDummy extends Phaser.GameObjects.Container implements C
     this.x = val;
   }
   public get isoY(): number {
-    return this.y - 70;
+    return this.y - tilesToPx(TILE_CONFIG.DUMMY_HITBOX_H_TILES * 0.5);
   }
   public set isoY(val: number) {
-    this.y = val + 70;
+    this.y = val + tilesToPx(TILE_CONFIG.DUMMY_HITBOX_H_TILES * 0.5);
   }
 
   /**
@@ -304,6 +321,14 @@ export class SideTrainingDummy extends Phaser.GameObjects.Container implements C
   public attachStatusEffect(payload: StatusEffectPayload): void {
     StatusEffectManager.attachEffect(this, payload);
     this.updateStatusBars();
+  }
+
+  /** Training dummy is a static body: displace it directly for the held duration. */
+  public applyForce(vxPx: number, vyPx: number, dtSec: number): void {
+    const floorY = this.baseY;
+    this.x += vxPx * dtSec;
+    this.y = Math.min(floorY, this.y + vyPx * dtSec); // never pushed below the floor
+    (this.body as Phaser.Physics.Arcade.StaticBody | null)?.updateFromGameObject();
   }
 
   public flashOnHit(color: number = 0xffffff): void {

@@ -16,6 +16,9 @@ export interface CombatTextEvent {
 
 export type CombatTextListener = (event: CombatTextEvent) => void;
 
+/** Share of target armor that applies to DoT ticks (1 = same as direct hits, 0 = ignores armor). */
+export const DOT_ARMOR_EFFECTIVENESS = 0.5;
+
 export class DamageEngine {
   private static listeners: CombatTextListener[] = [];
 
@@ -131,12 +134,15 @@ export class DamageEngine {
   }
 
   /**
-   * Processes periodic DoT tick damage (bypasses poise damage).
+   * Processes periodic DoT tick damage (no poise damage).
+   * DoT is mitigated by armor at DOT_ARMOR_EFFECTIVENESS (partial, not fully bypassed);
+   * a BYPASS_ARMOR attribute (`bypassFraction`, 0..1) removes that share of the remaining armor.
    */
   public static processPeriodicDamage(
     target: CombatEntity,
     tickDamage: number,
-    effectType: string
+    effectType: string,
+    bypassFraction: number = 0
   ): void {
     if (target.stats.isInvincible) {
       this.emitCombatText(target, 'IMMUNE', 0xf59e0b);
@@ -145,7 +151,10 @@ export class DamageEngine {
 
     if (target.stats.isDead) return;
 
-    const damage = Math.max(1, Math.round(tickDamage));
+    const bypass = Math.min(1, Math.max(0, bypassFraction));
+    const armorApplied =
+      Math.max(0, target.stats.effectiveArmor) * DOT_ARMOR_EFFECTIVENESS * (1 - bypass);
+    const damage = Math.max(1, Math.round(tickDamage - armorApplied));
     target.stats.currentHp = Math.max(0, target.stats.currentHp - damage);
 
     this.emitCombatText(target, `-${damage}`, 0xf97316); // Orange for DoT

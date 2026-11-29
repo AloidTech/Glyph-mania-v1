@@ -531,13 +531,18 @@ export class GameplayGlyph extends Phaser.GameObjects.Container {
     this.coreLight.setVisible(false);
 
     // Trigger activation engine pipeline using concrete cardinal facing direction value
+    const sceneWithTargets = this.scene as Phaser.Scene & {
+      floorGroup?: Phaser.Physics.Arcade.StaticGroup;
+      dummy?: any;
+    };
     executeGlyphActivation({
-      scene: this.scene as Phaser.Scene & { floorGroup?: Phaser.Physics.Arcade.StaticGroup },
+      scene: sceneWithTargets,
       glyph: this.glyphData,
       state: 'placed',
       origin: { x: this.x, y: this.y },
       direction: this.facingDirection,
-
+      isFacingLeft: this.isFacingLeft,
+      targets: sceneWithTargets.dummy,
     });
 
     // Visual activation feedback
