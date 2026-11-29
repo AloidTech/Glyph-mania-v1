@@ -1,0 +1,215 @@
+{
+  "texture": "water_wall_projectile",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "WALL",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 8,
+  "rows": 1,
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "totalFrames": 8,
+  "origin": {
+    "x": 0.5,
+    "y": 0.9
+  },
+  "phaserLoadCode": "this.load.spritesheet('water_wall_projectile', '/sprites/phenomena/water_wall_projectile_spritesheet.png', { frameWidth: 256, frameHeight: 256, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 256,
+    "targetCharacterHeight": 142,
+    "bottomGroundMargin": 20,
+    "jumpHeadroom": 94,
+    "groundBaselineY": 236,
+    "horizontalCenterPercent": 50,
+    "topPadding": 94,
+    "bottomPadding": 20,
+    "leftPadding": 34,
+    "rightPadding": 10,
+    "hitboxRecommendation": {
+      "type": "CENTERED_BOX",
+      "hitboxWidth": 212,
+      "hitboxHeight": 142,
+      "offsetX": 34,
+      "offsetY": 94,
+      "phaserSnippet": "this.sprite.setOrigin(0.5, 0.9); this.sprite.body.setSize(212, 142); this.sprite.body.setOffset(34, 94);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "water_wall_projectile_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 34,
+        "y": 94,
+        "width": 212,
+        "height": 142
+      },
+      "padding": {
+        "top": 94,
+        "bottom": 20,
+        "left": 34,
+        "right": 10
+      }
+    },
+    {
+      "index": 1,
+      "name": "water_wall_projectile_02",
+      "x": 256,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 94,
+        "width": 224,
+        "height": 138
+      },
+      "padding": {
+        "top": 94,
+        "bottom": 24,
+        "left": 24,
+        "right": 8
+      }
+    },
+    {
+      "index": 2,
+      "name": "water_wall_projectile_03",
+      "x": 512,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 28,
+        "y": 94,
+        "width": 220,
+        "height": 138
+      },
+      "padding": {
+        "top": 94,
+        "bottom": 24,
+        "left": 28,
+        "right": 8
+      }
+    },
+    {
+      "index": 3,
+      "name": "water_wall_projectile_04",
+      "x": 768,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 32,
+        "y": 94,
+        "width": 216,
+        "height": 140
+      },
+      "padding": {
+        "top": 94,
+        "bottom": 22,
+        "left": 32,
+        "right": 8
+      }
+    },
+    {
+      "index": 4,
+      "name": "water_wall_projectile_05",
+      "x": 1024,
+      "y": 0,
+      "col": 4,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 34,
+        "y": 94,
+        "width": 214,
+        "height": 140
+      },
+      "padding": {
+        "top": 94,
+        "bottom": 22,
+        "left": 34,
+        "right": 8
+      }
+    },
+    {
+      "index": 5,
+      "name": "water_wall_projectile_06",
+      "x": 1280,
+      "y": 0,
+      "col": 5,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 94,
+        "width": 224,
+        "height": 138
+      },
+      "padding": {
+        "top": 94,
+        "bottom": 24,
+        "left": 24,
+        "right": 8
+      }
+    },
+    {
+      "index": 6,
+      "name": "water_wall_projectile_07",
+      "x": 1536,
+      "y": 0,
+      "col": 6,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 28,
+        "y": 94,
+        "width": 220,
+        "height": 138
+      },
+      "padding": {
+        "top": 94,
+        "bottom": 24,
+        "left": 28,
+        "right": 8
+      }
+    },
+    {
+      "index": 7,
+      "name": "water_wall_projectile_08",
+      "x": 1792,
+      "y": 0,
+      "col": 7,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 32,
+        "y": 94,
+        "width": 214,
+        "height": 138
+      },
+      "padding": {
+        "top": 94,
+        "bottom": 24,
+        "left": 32,
+        "right": 10
+      }
+    }
+  ]
+}

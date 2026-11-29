@@ -1,0 +1,215 @@
+{
+  "texture": "earth_ring_vortex_projectile",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "RING_VORTEX",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 8,
+  "rows": 1,
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "totalFrames": 8,
+  "origin": {
+    "x": 0.58,
+    "y": 0.5
+  },
+  "phaserLoadCode": "this.load.spritesheet('earth_ring_vortex_projectile', '/sprites/phenomena/earth_ring_vortex_projectile_spritesheet.png', { frameWidth: 256, frameHeight: 256, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 256,
+    "targetCharacterHeight": 150,
+    "bottomGroundMargin": 56,
+    "jumpHeadroom": 50,
+    "groundBaselineY": 200,
+    "horizontalCenterPercent": 58,
+    "topPadding": 50,
+    "bottomPadding": 56,
+    "leftPadding": 20,
+    "rightPadding": 2,
+    "hitboxRecommendation": {
+      "type": "TUBE_BOX",
+      "hitboxWidth": 234,
+      "hitboxHeight": 150,
+      "offsetX": 20,
+      "offsetY": 50,
+      "phaserSnippet": "this.sprite.setOrigin(0.58, 0.5); this.sprite.body.setSize(234, 150); this.sprite.body.setOffset(20, 50);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "earth_ring_vortex_projectile_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 20,
+        "y": 50,
+        "width": 234,
+        "height": 150
+      },
+      "padding": {
+        "top": 50,
+        "bottom": 56,
+        "left": 20,
+        "right": 2
+      }
+    },
+    {
+      "index": 1,
+      "name": "earth_ring_vortex_projectile_02",
+      "x": 256,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 16,
+        "y": 62,
+        "width": 238,
+        "height": 144
+      },
+      "padding": {
+        "top": 62,
+        "bottom": 50,
+        "left": 16,
+        "right": 2
+      }
+    },
+    {
+      "index": 2,
+      "name": "earth_ring_vortex_projectile_03",
+      "x": 512,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 14,
+        "y": 60,
+        "width": 240,
+        "height": 150
+      },
+      "padding": {
+        "top": 60,
+        "bottom": 46,
+        "left": 14,
+        "right": 2
+      }
+    },
+    {
+      "index": 3,
+      "name": "earth_ring_vortex_projectile_04",
+      "x": 768,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 12,
+        "y": 56,
+        "width": 242,
+        "height": 148
+      },
+      "padding": {
+        "top": 56,
+        "bottom": 52,
+        "left": 12,
+        "right": 2
+      }
+    },
+    {
+      "index": 4,
+      "name": "earth_ring_vortex_projectile_05",
+      "x": 1024,
+      "y": 0,
+      "col": 4,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 18,
+        "y": 50,
+        "width": 236,
+        "height": 150
+      },
+      "padding": {
+        "top": 50,
+        "bottom": 56,
+        "left": 18,
+        "right": 2
+      }
+    },
+    {
+      "index": 5,
+      "name": "earth_ring_vortex_projectile_06",
+      "x": 1280,
+      "y": 0,
+      "col": 5,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 14,
+        "y": 50,
+        "width": 240,
+        "height": 150
+      },
+      "padding": {
+        "top": 50,
+        "bottom": 56,
+        "left": 14,
+        "right": 2
+      }
+    },
+    {
+      "index": 6,
+      "name": "earth_ring_vortex_projectile_07",
+      "x": 1536,
+      "y": 0,
+      "col": 6,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 12,
+        "y": 62,
+        "width": 242,
+        "height": 144
+      },
+      "padding": {
+        "top": 62,
+        "bottom": 50,
+        "left": 12,
+        "right": 2
+      }
+    },
+    {
+      "index": 7,
+      "name": "earth_ring_vortex_projectile_08",
+      "x": 1792,
+      "y": 0,
+      "col": 7,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 22,
+        "y": 60,
+        "width": 232,
+        "height": 150
+      },
+      "padding": {
+        "top": 60,
+        "bottom": 46,
+        "left": 22,
+        "right": 2
+      }
+    }
+  ]
+}

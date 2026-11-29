@@ -1,0 +1,214 @@
+{
+  "texture": "earth_sphere_projectile",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "SPHERE",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 8,
+  "rows": 1,
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "totalFrames": 8,
+  "origin": {
+    "x": 0.65,
+    "y": 0.5
+  },
+  "phaserLoadCode": "this.load.spritesheet('earth_sphere_projectile', '/sprites/phenomena/earth_sphere_projectile_spritesheet.png', { frameWidth: 128, frameHeight: 128, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 128,
+    "targetCharacterHeight": 74,
+    "bottomGroundMargin": 26,
+    "jumpHeadroom": 28,
+    "groundBaselineY": 102,
+    "horizontalCenterPercent": 65,
+    "topPadding": 28,
+    "bottomPadding": 26,
+    "leftPadding": 6,
+    "rightPadding": 6,
+    "hitboxRecommendation": {
+      "type": "CIRCLE",
+      "circleRadius": 49,
+      "offsetX": 15,
+      "offsetY": 15,
+      "phaserSnippet": "this.sprite.setOrigin(0.65, 0.5); this.sprite.body.setCircle(49, 15, 15);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "earth_sphere_projectile_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 6,
+        "y": 28,
+        "width": 116,
+        "height": 74
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 26,
+        "left": 6,
+        "right": 6
+      }
+    },
+    {
+      "index": 1,
+      "name": "earth_sphere_projectile_02",
+      "x": 128,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 6,
+        "y": 28,
+        "width": 116,
+        "height": 74
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 26,
+        "left": 6,
+        "right": 6
+      }
+    },
+    {
+      "index": 2,
+      "name": "earth_sphere_projectile_03",
+      "x": 256,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 6,
+        "y": 28,
+        "width": 116,
+        "height": 74
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 26,
+        "left": 6,
+        "right": 6
+      }
+    },
+    {
+      "index": 3,
+      "name": "earth_sphere_projectile_04",
+      "x": 384,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 6,
+        "y": 28,
+        "width": 116,
+        "height": 72
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 28,
+        "left": 6,
+        "right": 6
+      }
+    },
+    {
+      "index": 4,
+      "name": "earth_sphere_projectile_05",
+      "x": 512,
+      "y": 0,
+      "col": 4,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 6,
+        "y": 28,
+        "width": 116,
+        "height": 72
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 28,
+        "left": 6,
+        "right": 6
+      }
+    },
+    {
+      "index": 5,
+      "name": "earth_sphere_projectile_06",
+      "x": 640,
+      "y": 0,
+      "col": 5,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 6,
+        "y": 28,
+        "width": 116,
+        "height": 72
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 28,
+        "left": 6,
+        "right": 6
+      }
+    },
+    {
+      "index": 6,
+      "name": "earth_sphere_projectile_07",
+      "x": 768,
+      "y": 0,
+      "col": 6,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 6,
+        "y": 28,
+        "width": 116,
+        "height": 72
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 28,
+        "left": 6,
+        "right": 6
+      }
+    },
+    {
+      "index": 7,
+      "name": "earth_sphere_projectile_08",
+      "x": 896,
+      "y": 0,
+      "col": 7,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 6,
+        "y": 28,
+        "width": 116,
+        "height": 72
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 28,
+        "left": 6,
+        "right": 6
+      }
+    }
+  ]
+}

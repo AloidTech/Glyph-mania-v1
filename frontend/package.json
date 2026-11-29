@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "generate-atlas": "tsx scripts/generate-sigil-atlas.ts",
-    "build": "npm run generate-atlas && tsc && vite build",
+    "generate-sprite-manifest": "tsx scripts/generate-sprite-manifest.ts",
+    "watch-sprite-manifest": "tsx scripts/generate-sprite-manifest.ts --watch",
+    "build": "npm run generate-atlas && npm run generate-sprite-manifest && tsc && vite build",
     "preview": "vite preview",
     "db:types": "npx supabase gen types typescript --project-id ugnrkoczkfosayycfslt > src/types/database.types.ts"
   },

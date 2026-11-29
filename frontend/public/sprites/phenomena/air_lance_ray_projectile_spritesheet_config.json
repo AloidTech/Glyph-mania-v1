@@ -1,0 +1,215 @@
+{
+  "texture": "air_lance_ray_projectile",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "LANCE_RAY",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 8,
+  "rows": 1,
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "totalFrames": 8,
+  "origin": {
+    "x": 0.6,
+    "y": 0.5
+  },
+  "phaserLoadCode": "this.load.spritesheet('air_lance_ray_projectile', '/sprites/phenomena/air_lance_ray_projectile_spritesheet.png', { frameWidth: 256, frameHeight: 256, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 256,
+    "targetCharacterHeight": 78,
+    "bottomGroundMargin": 88,
+    "jumpHeadroom": 90,
+    "groundBaselineY": 168,
+    "horizontalCenterPercent": 60,
+    "topPadding": 90,
+    "bottomPadding": 88,
+    "leftPadding": 6,
+    "rightPadding": 12,
+    "hitboxRecommendation": {
+      "type": "DIRECTIONAL_BEAM_BOX",
+      "hitboxWidth": 238,
+      "hitboxHeight": 55,
+      "offsetX": 6,
+      "offsetY": 101,
+      "phaserSnippet": "this.sprite.setOrigin(0.6, 0.5); this.sprite.body.setSize(238, 55); this.sprite.body.setOffset(6, 101);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "air_lance_ray_projectile_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 90,
+        "width": 238,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 6,
+        "right": 12
+      }
+    },
+    {
+      "index": 1,
+      "name": "air_lance_ray_projectile_02",
+      "x": 256,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 90,
+        "width": 238,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 6,
+        "right": 12
+      }
+    },
+    {
+      "index": 2,
+      "name": "air_lance_ray_projectile_03",
+      "x": 512,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 90,
+        "width": 238,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 6,
+        "right": 12
+      }
+    },
+    {
+      "index": 3,
+      "name": "air_lance_ray_projectile_04",
+      "x": 768,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 90,
+        "width": 238,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 6,
+        "right": 12
+      }
+    },
+    {
+      "index": 4,
+      "name": "air_lance_ray_projectile_05",
+      "x": 1024,
+      "y": 0,
+      "col": 4,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 90,
+        "width": 238,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 6,
+        "right": 12
+      }
+    },
+    {
+      "index": 5,
+      "name": "air_lance_ray_projectile_06",
+      "x": 1280,
+      "y": 0,
+      "col": 5,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 90,
+        "width": 238,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 6,
+        "right": 12
+      }
+    },
+    {
+      "index": 6,
+      "name": "air_lance_ray_projectile_07",
+      "x": 1536,
+      "y": 0,
+      "col": 6,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 90,
+        "width": 238,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 6,
+        "right": 12
+      }
+    },
+    {
+      "index": 7,
+      "name": "air_lance_ray_projectile_08",
+      "x": 1792,
+      "y": 0,
+      "col": 7,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 90,
+        "width": 238,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 6,
+        "right": 12
+      }
+    }
+  ]
+}

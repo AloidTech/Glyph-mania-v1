@@ -1,0 +1,127 @@
+{
+  "texture": "fire_wall_activation",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "WALL",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 4,
+  "rows": 1,
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "totalFrames": 4,
+  "origin": {
+    "x": 0.5,
+    "y": 0.9
+  },
+  "phaserLoadCode": "this.load.spritesheet('fire_wall_activation', '/sprites/phenomena/fire_wall_activation_spritesheet.png', { frameWidth: 256, frameHeight: 256, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 256,
+    "targetCharacterHeight": 108,
+    "bottomGroundMargin": 24,
+    "jumpHeadroom": 124,
+    "groundBaselineY": 232,
+    "horizontalCenterPercent": 50,
+    "topPadding": 124,
+    "bottomPadding": 24,
+    "leftPadding": 48,
+    "rightPadding": 28,
+    "hitboxRecommendation": {
+      "type": "CENTERED_BOX",
+      "hitboxWidth": 180,
+      "hitboxHeight": 108,
+      "offsetX": 48,
+      "offsetY": 124,
+      "phaserSnippet": "this.sprite.setOrigin(0.5, 0.9); this.sprite.body.setSize(180, 108); this.sprite.body.setOffset(48, 124);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "fire_wall_activation_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 48,
+        "y": 124,
+        "width": 180,
+        "height": 108
+      },
+      "padding": {
+        "top": 124,
+        "bottom": 24,
+        "left": 48,
+        "right": 28
+      }
+    },
+    {
+      "index": 1,
+      "name": "fire_wall_activation_02",
+      "x": 256,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 58,
+        "y": 132,
+        "width": 132,
+        "height": 100
+      },
+      "padding": {
+        "top": 132,
+        "bottom": 24,
+        "left": 58,
+        "right": 66
+      }
+    },
+    {
+      "index": 2,
+      "name": "fire_wall_activation_03",
+      "x": 512,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 44,
+        "y": 84,
+        "width": 168,
+        "height": 148
+      },
+      "padding": {
+        "top": 84,
+        "bottom": 24,
+        "left": 44,
+        "right": 44
+      }
+    },
+    {
+      "index": 3,
+      "name": "fire_wall_activation_04",
+      "x": 768,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    }
+  ]
+}

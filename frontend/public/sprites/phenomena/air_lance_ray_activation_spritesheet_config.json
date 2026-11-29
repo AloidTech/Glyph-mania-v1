@@ -1,0 +1,127 @@
+{
+  "texture": "air_lance_ray_activation",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "LANCE_RAY",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 4,
+  "rows": 1,
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "totalFrames": 4,
+  "origin": {
+    "x": 0.5,
+    "y": 0.5
+  },
+  "phaserLoadCode": "this.load.spritesheet('air_lance_ray_activation', '/sprites/phenomena/air_lance_ray_activation_spritesheet.png', { frameWidth: 256, frameHeight: 256, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 256,
+    "targetCharacterHeight": 98,
+    "bottomGroundMargin": 78,
+    "jumpHeadroom": 80,
+    "groundBaselineY": 178,
+    "horizontalCenterPercent": 50,
+    "topPadding": 80,
+    "bottomPadding": 78,
+    "leftPadding": 6,
+    "rightPadding": 4,
+    "hitboxRecommendation": {
+      "type": "DIRECTIONAL_BEAM_BOX",
+      "hitboxWidth": 246,
+      "hitboxHeight": 69,
+      "offsetX": 6,
+      "offsetY": 94,
+      "phaserSnippet": "this.sprite.setOrigin(0.5, 0.5); this.sprite.body.setSize(246, 69); this.sprite.body.setOffset(6, 94);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "air_lance_ray_activation_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 6,
+        "y": 80,
+        "width": 246,
+        "height": 98
+      },
+      "padding": {
+        "top": 80,
+        "bottom": 78,
+        "left": 6,
+        "right": 4
+      }
+    },
+    {
+      "index": 1,
+      "name": "air_lance_ray_activation_02",
+      "x": 256,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 50,
+        "y": 90,
+        "width": 158,
+        "height": 78
+      },
+      "padding": {
+        "top": 90,
+        "bottom": 88,
+        "left": 50,
+        "right": 48
+      }
+    },
+    {
+      "index": 2,
+      "name": "air_lance_ray_activation_03",
+      "x": 512,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 42,
+        "y": 104,
+        "width": 172,
+        "height": 50
+      },
+      "padding": {
+        "top": 104,
+        "bottom": 102,
+        "left": 42,
+        "right": 42
+      }
+    },
+    {
+      "index": 3,
+      "name": "air_lance_ray_activation_04",
+      "x": 768,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 22,
+        "y": 98,
+        "width": 214,
+        "height": 60
+      },
+      "padding": {
+        "top": 98,
+        "bottom": 98,
+        "left": 22,
+        "right": 20
+      }
+    }
+  ]
+}

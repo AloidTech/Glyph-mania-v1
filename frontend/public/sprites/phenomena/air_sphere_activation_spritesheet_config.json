@@ -1,0 +1,126 @@
+{
+  "texture": "air_sphere_activation",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "SPHERE",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 4,
+  "rows": 1,
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "totalFrames": 4,
+  "origin": {
+    "x": 0.5,
+    "y": 0.5
+  },
+  "phaserLoadCode": "this.load.spritesheet('air_sphere_activation', '/sprites/phenomena/air_sphere_activation_spritesheet.png', { frameWidth: 128, frameHeight: 128, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 128,
+    "targetCharacterHeight": 102,
+    "bottomGroundMargin": 12,
+    "jumpHeadroom": 14,
+    "groundBaselineY": 116,
+    "horizontalCenterPercent": 50,
+    "topPadding": 14,
+    "bottomPadding": 12,
+    "leftPadding": 20,
+    "rightPadding": 10,
+    "hitboxRecommendation": {
+      "type": "CIRCLE",
+      "circleRadius": 43,
+      "offsetX": 21,
+      "offsetY": 21,
+      "phaserSnippet": "this.sprite.setOrigin(0.5, 0.5); this.sprite.body.setCircle(43, 21, 21);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "air_sphere_activation_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 20,
+        "y": 14,
+        "width": 98,
+        "height": 102
+      },
+      "padding": {
+        "top": 14,
+        "bottom": 12,
+        "left": 20,
+        "right": 10
+      }
+    },
+    {
+      "index": 1,
+      "name": "air_sphere_activation_02",
+      "x": 128,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 26,
+        "y": 30,
+        "width": 72,
+        "height": 72
+      },
+      "padding": {
+        "top": 30,
+        "bottom": 26,
+        "left": 26,
+        "right": 30
+      }
+    },
+    {
+      "index": 2,
+      "name": "air_sphere_activation_03",
+      "x": 256,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 28,
+        "y": 28,
+        "width": 74,
+        "height": 74
+      },
+      "padding": {
+        "top": 28,
+        "bottom": 26,
+        "left": 28,
+        "right": 26
+      }
+    },
+    {
+      "index": 3,
+      "name": "air_sphere_activation_04",
+      "x": 384,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 128,
+      "height": 128,
+      "contentBounds": {
+        "x": 18,
+        "y": 18,
+        "width": 92,
+        "height": 92
+      },
+      "padding": {
+        "top": 18,
+        "bottom": 18,
+        "left": 18,
+        "right": 18
+      }
+    }
+  ]
+}

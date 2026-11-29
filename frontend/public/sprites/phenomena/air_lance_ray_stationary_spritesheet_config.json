@@ -1,0 +1,215 @@
+{
+  "texture": "air_lance_ray_stationary",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "LANCE_RAY",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 8,
+  "rows": 1,
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "totalFrames": 8,
+  "origin": {
+    "x": 0.5,
+    "y": 0.5
+  },
+  "phaserLoadCode": "this.load.spritesheet('air_lance_ray_stationary', '/sprites/phenomena/air_lance_ray_stationary_spritesheet.png', { frameWidth: 256, frameHeight: 256, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 256,
+    "targetCharacterHeight": 58,
+    "bottomGroundMargin": 98,
+    "jumpHeadroom": 100,
+    "groundBaselineY": 158,
+    "horizontalCenterPercent": 50,
+    "topPadding": 100,
+    "bottomPadding": 98,
+    "leftPadding": 26,
+    "rightPadding": 26,
+    "hitboxRecommendation": {
+      "type": "DIRECTIONAL_BEAM_BOX",
+      "hitboxWidth": 204,
+      "hitboxHeight": 41,
+      "offsetX": 26,
+      "offsetY": 108,
+      "phaserSnippet": "this.sprite.setOrigin(0.5, 0.5); this.sprite.body.setSize(204, 41); this.sprite.body.setOffset(26, 108);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "air_lance_ray_stationary_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 26,
+        "y": 100,
+        "width": 204,
+        "height": 58
+      },
+      "padding": {
+        "top": 100,
+        "bottom": 98,
+        "left": 26,
+        "right": 26
+      }
+    },
+    {
+      "index": 1,
+      "name": "air_lance_ray_stationary_02",
+      "x": 256,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 26,
+        "y": 96,
+        "width": 204,
+        "height": 64
+      },
+      "padding": {
+        "top": 96,
+        "bottom": 96,
+        "left": 26,
+        "right": 26
+      }
+    },
+    {
+      "index": 2,
+      "name": "air_lance_ray_stationary_03",
+      "x": 512,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 26,
+        "y": 102,
+        "width": 204,
+        "height": 60
+      },
+      "padding": {
+        "top": 102,
+        "bottom": 94,
+        "left": 26,
+        "right": 26
+      }
+    },
+    {
+      "index": 3,
+      "name": "air_lance_ray_stationary_04",
+      "x": 768,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 26,
+        "y": 96,
+        "width": 204,
+        "height": 64
+      },
+      "padding": {
+        "top": 96,
+        "bottom": 96,
+        "left": 26,
+        "right": 26
+      }
+    },
+    {
+      "index": 4,
+      "name": "air_lance_ray_stationary_05",
+      "x": 1024,
+      "y": 0,
+      "col": 4,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 26,
+        "y": 100,
+        "width": 204,
+        "height": 58
+      },
+      "padding": {
+        "top": 100,
+        "bottom": 98,
+        "left": 26,
+        "right": 26
+      }
+    },
+    {
+      "index": 5,
+      "name": "air_lance_ray_stationary_06",
+      "x": 1280,
+      "y": 0,
+      "col": 5,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 26,
+        "y": 96,
+        "width": 204,
+        "height": 66
+      },
+      "padding": {
+        "top": 96,
+        "bottom": 94,
+        "left": 26,
+        "right": 26
+      }
+    },
+    {
+      "index": 6,
+      "name": "air_lance_ray_stationary_07",
+      "x": 1536,
+      "y": 0,
+      "col": 6,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 26,
+        "y": 96,
+        "width": 204,
+        "height": 58
+      },
+      "padding": {
+        "top": 96,
+        "bottom": 102,
+        "left": 26,
+        "right": 26
+      }
+    },
+    {
+      "index": 7,
+      "name": "air_lance_ray_stationary_08",
+      "x": 1792,
+      "y": 0,
+      "col": 7,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 26,
+        "y": 96,
+        "width": 204,
+        "height": 66
+      },
+      "padding": {
+        "top": 96,
+        "bottom": 94,
+        "left": 26,
+        "right": 26
+      }
+    }
+  ]
+}

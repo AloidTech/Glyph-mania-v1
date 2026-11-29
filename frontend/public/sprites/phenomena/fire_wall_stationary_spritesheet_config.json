@@ -1,0 +1,215 @@
+{
+  "texture": "fire_wall_stationary",
+  "assetCategory": "PHENOMENON",
+  "phenomenonShape": "WALL",
+  "layout": "HORIZONTAL_STRIP",
+  "cols": 8,
+  "rows": 1,
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "totalFrames": 8,
+  "origin": {
+    "x": 0.5,
+    "y": 0.9
+  },
+  "phaserLoadCode": "this.load.spritesheet('fire_wall_stationary', '/sprites/phenomena/fire_wall_stationary_spritesheet.png', { frameWidth: 256, frameHeight: 256, margin: 0, spacing: 0 });",
+  "padding": {
+    "unit": "game pixels",
+    "frameSize": 256,
+    "targetCharacterHeight": 184,
+    "bottomGroundMargin": 24,
+    "jumpHeadroom": 48,
+    "groundBaselineY": 232,
+    "horizontalCenterPercent": 50,
+    "topPadding": 48,
+    "bottomPadding": 24,
+    "leftPadding": 24,
+    "rightPadding": 24,
+    "hitboxRecommendation": {
+      "type": "CENTERED_BOX",
+      "hitboxWidth": 208,
+      "hitboxHeight": 184,
+      "offsetX": 24,
+      "offsetY": 48,
+      "phaserSnippet": "this.sprite.setOrigin(0.5, 0.9); this.sprite.body.setSize(208, 184); this.sprite.body.setOffset(24, 48);"
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "name": "fire_wall_stationary_01",
+      "x": 0,
+      "y": 0,
+      "col": 0,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    },
+    {
+      "index": 1,
+      "name": "fire_wall_stationary_02",
+      "x": 256,
+      "y": 0,
+      "col": 1,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    },
+    {
+      "index": 2,
+      "name": "fire_wall_stationary_03",
+      "x": 512,
+      "y": 0,
+      "col": 2,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    },
+    {
+      "index": 3,
+      "name": "fire_wall_stationary_04",
+      "x": 768,
+      "y": 0,
+      "col": 3,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    },
+    {
+      "index": 4,
+      "name": "fire_wall_stationary_05",
+      "x": 1024,
+      "y": 0,
+      "col": 4,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    },
+    {
+      "index": 5,
+      "name": "fire_wall_stationary_06",
+      "x": 1280,
+      "y": 0,
+      "col": 5,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    },
+    {
+      "index": 6,
+      "name": "fire_wall_stationary_07",
+      "x": 1536,
+      "y": 0,
+      "col": 6,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    },
+    {
+      "index": 7,
+      "name": "fire_wall_stationary_08",
+      "x": 1792,
+      "y": 0,
+      "col": 7,
+      "row": 0,
+      "width": 256,
+      "height": 256,
+      "contentBounds": {
+        "x": 24,
+        "y": 48,
+        "width": 208,
+        "height": 184
+      },
+      "padding": {
+        "top": 48,
+        "bottom": 24,
+        "left": 24,
+        "right": 24
+      }
+    }
+  ]
+}
