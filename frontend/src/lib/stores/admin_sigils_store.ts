@@ -34,6 +34,7 @@ export interface AdminSigilsState {
   loadRemoteSigils: () => Promise<AdminSigilItem[]>;
   addSigil: (item: Omit<AdminSigilItem, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => AdminSigilItem;
   updateSigil: (id: string, partial: Partial<Omit<AdminSigilItem, 'id' | 'createdAt'>>) => void;
+  renameSigil: (oldId: string, updated: AdminSigilItem) => void;
   deleteSigil: (id: string) => void;
   clearDraft: (id: string) => void; // call this after remote save
   getSigilById: (id: string) => AdminSigilItem | undefined;
@@ -211,6 +212,20 @@ export const useAdminSigilsStore = create<AdminSigilsState>()(
         });
       },
 
+      renameSigil: (oldId, updated) => {
+        set((state) => {
+          const newDrafts = { ...state.drafts };
+          delete newDrafts[oldId];
+          newDrafts[updated.id] = { ...updated, updatedAt: Date.now() };
+          const newRemote = state.remoteSigils.filter((s) => s.id !== oldId);
+          return {
+            drafts: newDrafts,
+            remoteSigils: newRemote,
+            sigils: computeMergedSigils(newDrafts, newRemote),
+          };
+        });
+      },
+
       deleteSigil: (id) => {
         set((state) => {
           const newDrafts = { ...state.drafts };
@@ -277,43 +292,63 @@ export const useAdminSigilsStore = create<AdminSigilsState>()(
 // ===== Supabase Realtime Subscription =====
 
 let sigilsRealtimeChannel: ReturnType<typeof supabase.channel> | null = null;
+let sigilsSubscriberCount = 0;
+let sigilsCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+let hasWarnedSigilsRealtimeError = false;
 
 /**
  * Subscribes to Supabase realtime changes on the `sigils` table.
  * On INSERT/UPDATE/DELETE, refetches the full sigil catalog and updates the store.
- * Call once on app mount. Returns an unsubscribe function.
+ * Uses reference counting and debounced teardown to survive React StrictMode double-mounts cleanly.
  */
 export function subscribeToRealtimeSigils(): () => void {
-  if (sigilsRealtimeChannel) {
-    supabase.removeChannel(sigilsRealtimeChannel);
+  sigilsSubscriberCount += 1;
+  if (sigilsCleanupTimer !== null) {
+    clearTimeout(sigilsCleanupTimer);
+    sigilsCleanupTimer = null;
   }
 
-  sigilsRealtimeChannel = supabase
-    .channel('sigils-realtime')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'sigils' },
-      async (payload) => {
-        console.log('[admin_sigils_store] Realtime sigils change:', payload.eventType);
-        try {
-          await useAdminSigilsStore.getState().loadRemoteSigils();
-        } catch (err) {
-          console.error('[admin_sigils_store] Failed to reload sigils after realtime event:', err);
+  if (!sigilsRealtimeChannel) {
+    sigilsRealtimeChannel = supabase
+      .channel('sigils-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'sigils' },
+        async (payload) => {
+          console.log('[admin_sigils_store] Realtime sigils change:', payload.eventType);
+          try {
+            await useAdminSigilsStore.getState().loadRemoteSigils();
+          } catch (err) {
+            console.warn('[admin_sigils_store] Failed to reload sigils after realtime event:', err);
+          }
         }
-      }
-    )
-    .subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        console.log('[admin_sigils_store] Realtime sigils subscription active.');
-      } else if (status === 'CHANNEL_ERROR') {
-        console.error('[admin_sigils_store] Realtime sigils subscription error.');
-      }
-    });
+      )
+      .subscribe((status, err) => {
+        if (sigilsSubscriberCount <= 0) return;
+        if (status === 'SUBSCRIBED') {
+          hasWarnedSigilsRealtimeError = false;
+          console.log('[admin_sigils_store] Realtime sigils subscription active.');
+        } else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !hasWarnedSigilsRealtimeError) {
+          hasWarnedSigilsRealtimeError = true;
+          console.warn(
+            '[admin_sigils_store] Realtime sync unavailable (using REST fallback).',
+            err?.message ?? ''
+          );
+        }
+      });
+  }
 
   return () => {
-    if (sigilsRealtimeChannel) {
-      supabase.removeChannel(sigilsRealtimeChannel);
-      sigilsRealtimeChannel = null;
+    sigilsSubscriberCount = Math.max(0, sigilsSubscriberCount - 1);
+    if (sigilsSubscriberCount === 0 && sigilsCleanupTimer === null) {
+      sigilsCleanupTimer = setTimeout(() => {
+        sigilsCleanupTimer = null;
+        if (sigilsSubscriberCount === 0 && sigilsRealtimeChannel) {
+          const ch = sigilsRealtimeChannel;
+          sigilsRealtimeChannel = null;
+          void supabase.removeChannel(ch);
+        }
+      }, 150);
     }
   };
 }

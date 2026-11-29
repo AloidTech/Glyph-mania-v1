@@ -59,50 +59,70 @@ export const useElementsStore = create<ElementsState>()((set, get) => ({
 // ===== Supabase Realtime Subscription =====
 
 let elementsRealtimeChannel: ReturnType<typeof supabase.channel> | null = null;
+let elementsSubscriberCount = 0;
+let elementsCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+let hasWarnedElementsRealtimeError = false;
 
 export function subscribeToRealtimeElements(): () => void {
-  if (elementsRealtimeChannel) {
-    supabase.removeChannel(elementsRealtimeChannel);
+  elementsSubscriberCount += 1;
+  if (elementsCleanupTimer !== null) {
+    clearTimeout(elementsCleanupTimer);
+    elementsCleanupTimer = null;
   }
 
-  elementsRealtimeChannel = supabase
-    .channel('elements-realtime')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'elements' },
-      async (payload) => {
-        console.log('[elements_store] Realtime elements change:', payload.eventType);
-        try {
-          await useElementsStore.getState().loadElements();
-        } catch (err) {
-          console.error('[elements_store] Failed to reload elements after realtime event:', err);
+  if (!elementsRealtimeChannel) {
+    elementsRealtimeChannel = supabase
+      .channel('elements-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'elements' },
+        async (payload) => {
+          console.log('[elements_store] Realtime elements change:', payload.eventType);
+          try {
+            await useElementsStore.getState().loadElements();
+          } catch (err) {
+            console.warn('[elements_store] Failed to reload elements after realtime event:', err);
+          }
         }
-      }
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'element_effects' },
-      async (payload) => {
-        console.log('[elements_store] Realtime element_effects change:', payload.eventType);
-        try {
-          await useElementsStore.getState().loadElements();
-        } catch (err) {
-          console.error('[elements_store] Failed to reload element effects after realtime event:', err);
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'element_effects' },
+        async (payload) => {
+          console.log('[elements_store] Realtime element_effects change:', payload.eventType);
+          try {
+            await useElementsStore.getState().loadElements();
+          } catch (err) {
+            console.warn('[elements_store] Failed to reload element effects after realtime event:', err);
+          }
         }
-      }
-    )
-    .subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        console.log('[elements_store] Realtime elements subscription active.');
-      } else if (status === 'CHANNEL_ERROR') {
-        console.error('[elements_store] Realtime elements subscription error.');
-      }
-    });
+      )
+      .subscribe((status, err) => {
+        if (elementsSubscriberCount <= 0) return;
+        if (status === 'SUBSCRIBED') {
+          hasWarnedElementsRealtimeError = false;
+          console.log('[elements_store] Realtime elements subscription active.');
+        } else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !hasWarnedElementsRealtimeError) {
+          hasWarnedElementsRealtimeError = true;
+          console.warn(
+            '[elements_store] Realtime sync unavailable (using REST fallback).',
+            err?.message ?? ''
+          );
+        }
+      });
+  }
 
   return () => {
-    if (elementsRealtimeChannel) {
-      supabase.removeChannel(elementsRealtimeChannel);
-      elementsRealtimeChannel = null;
+    elementsSubscriberCount = Math.max(0, elementsSubscriberCount - 1);
+    if (elementsSubscriberCount === 0 && elementsCleanupTimer === null) {
+      elementsCleanupTimer = setTimeout(() => {
+        elementsCleanupTimer = null;
+        if (elementsSubscriberCount === 0 && elementsRealtimeChannel) {
+          const ch = elementsRealtimeChannel;
+          elementsRealtimeChannel = null;
+          void supabase.removeChannel(ch);
+        }
+      }, 150);
     }
   };
 }

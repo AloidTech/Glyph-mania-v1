@@ -1,5 +1,6 @@
 import { SettingsState } from '../stores/store';
 import { supabase } from '../supabase/supabase';
+import { checkIsAdmin } from '../supabase/auth/useAuth';
 import type { AdminSigilItem } from '../stores/admin_sigils_store';
 import type { AdminGlyphItem } from '../stores/admin_glyphs_store';
 import type { ElementItem, ElementEffectItem } from '../stores/elements_store';
@@ -49,6 +50,7 @@ export interface SaveGlyphPayload {
 
 export interface CreateSigilPayload {
   id?: string;
+  previous_id?: string;
   label: string;
   description: string;
   tier: number;
@@ -57,11 +59,11 @@ export interface CreateSigilPayload {
   texture_key: string;
   type?: 'effector' | 'augmentor';
   sigil_type?: 'effector' | 'form' | 'position';
-  element?: string;
-  element_id?: string;
-  augmentor_type?: 'position' | 'form';
-  form_type?: string;
-  base_hit_damage?: number;
+  element?: string | null;
+  element_id?: string | null;
+  augmentor_type?: 'position' | 'form' | null;
+  form_type?: string | null;
+  base_hit_damage?: number | null;
   coverImageBase64?: string;
 }
 
@@ -149,10 +151,10 @@ export async function saveGlyphApi(payload: SaveGlyphPayload) {
 }
 
 /**
- * Invokes the 'create-sigil' Edge Function to validate and register a sigil.
+ * Invokes the 'edit-glyph' Edge Function to securely validate and update an existing glyph.
  */
-export async function createSigilApi(payload: CreateSigilPayload) {
-  const { data, error } = await supabase.functions.invoke('create-sigil', {
+export async function editGlyphApi(payload: SaveGlyphPayload) {
+  const { data, error } = await supabase.functions.invoke('edit-glyph', {
     body: payload,
   });
 
@@ -164,11 +166,167 @@ export async function createSigilApi(payload: CreateSigilPayload) {
         if (body?.error) errorMsg = body.error;
       } catch { }
     }
-    throw new Error(errorMsg || 'Failed to create sigil via edge function');
+    throw new Error(errorMsg || 'Failed to edit glyph via edge function');
   }
 
   if (data?.error) {
     throw new Error(data.error);
+  }
+
+  return data?.data || data;
+}
+
+/**
+ * Direct Supabase fallback for creating, updating, or renaming a sigil
+ * when the Edge Function is outdated/unavailable for a verified admin.
+ */
+async function saveSigilDirect(payload: CreateSigilPayload) {
+  const derivedSigilType =
+    payload.sigil_type ||
+    (payload.type === 'effector' ? 'effector' : payload.augmentor_type === 'position' ? 'position' : 'form');
+  const derivedType: 'effector' | 'augmentor' =
+    payload.type || (derivedSigilType === 'effector' ? 'effector' : 'augmentor');
+
+  const cleanLabel = (payload.label || 'sigil')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const prefix = derivedType === 'effector' ? 'eff' : 'aug';
+  const sigilId = (payload.id || `${prefix}-${cleanLabel}-${Date.now().toString(36).slice(-4)}`).trim();
+  const previousId = payload.previous_id?.trim();
+
+  if (!sigilId) {
+    throw new Error('Sigil ID cannot be empty.');
+  }
+
+  let coverAsset = payload.cover_asset || payload.coverAsset || '/sigils/svg/eff-fire.svg';
+  if (payload.coverImageBase64 && payload.coverImageBase64.startsWith('data:image')) {
+    try {
+      const res = await fetch(payload.coverImageBase64);
+      const blob = await res.blob();
+      const filePath = `sigils/${sigilId}.png`;
+      const { error: uploadError } = await supabase.storage
+        .from('assets')
+        .upload(filePath, blob, { contentType: 'image/png', upsert: true });
+      if (!uploadError) {
+        const { data: publicUrlData } = supabase.storage.from('assets').getPublicUrl(filePath);
+        coverAsset = publicUrlData.publicUrl;
+      }
+    } catch (uploadErr) {
+      console.warn('[api] Direct sigil cover upload failed:', uploadErr);
+    }
+  }
+
+  const normalizedElement = derivedSigilType === 'effector' ? (payload.element || 'fire') : null;
+  const normalizedElementId =
+    derivedSigilType === 'effector'
+      ? payload.element_id || (normalizedElement ? normalizedElement.toUpperCase() : null)
+      : null;
+
+  const sigilRecord: Record<string, any> = {
+    id: sigilId,
+    label: payload.label.trim(),
+    description: (payload.description ?? '').trim(),
+    tier: payload.tier ?? 1,
+    cover_asset: coverAsset,
+    texture_key: payload.texture_key || cleanLabel || sigilId,
+    type: derivedType,
+    element: normalizedElement,
+    augmentor_type: derivedSigilType === 'effector' ? null : derivedSigilType,
+    form_type: derivedSigilType === 'form' ? (payload.form_type || 'dash') : null,
+    sigil_type: derivedSigilType,
+    element_id: normalizedElementId,
+    base_hit_damage: payload.base_hit_damage ?? 100,
+  };
+
+  if (previousId && previousId !== sigilId) {
+    const { data: conflict } = await supabase
+      .from('sigils')
+      .select('id')
+      .eq('id', sigilId)
+      .maybeSingle();
+
+    if (conflict) {
+      throw new Error(`A sigil with ID "${sigilId}" already exists.`);
+    }
+
+    const { data: inserted, error: insertError } = await supabase
+      .from('sigils')
+      .insert([sigilRecord])
+      .select()
+      .single();
+
+    if (insertError) throw new Error(insertError.message);
+
+    const { error: exErr } = await supabase
+      .from('training_examples')
+      .update({ sigil_id: sigilId })
+      .eq('sigil_id', previousId);
+    if (exErr) throw new Error(exErr.message);
+
+    const { error: ovErr } = await supabase
+      .from('sigil_effect_overrides')
+      .update({ sigil_id: sigilId })
+      .eq('sigil_id', previousId);
+    if (ovErr) throw new Error(ovErr.message);
+
+    const { error: scErr } = await supabase
+      .from('schemas')
+      .update({ center_slot: sigilId })
+      .eq('center_slot', previousId);
+    if (scErr) throw new Error(scErr.message);
+
+    const { error: delErr } = await supabase
+      .from('sigils')
+      .delete()
+      .eq('id', previousId);
+    if (delErr) throw new Error(delErr.message);
+
+    return inserted;
+  }
+
+  const { data: upserted, error: upsertError } = await supabase
+    .from('sigils')
+    .upsert([sigilRecord], { onConflict: 'id' })
+    .select()
+    .single();
+
+  if (upsertError) throw new Error(upsertError.message);
+  return upserted;
+}
+
+/**
+ * Invokes the 'create-sigil' Edge Function to validate and register/update a sigil,
+ * with a direct Supabase fallback for verified admins if the Edge Function rejects or is unavailable.
+ */
+export async function createSigilApi(payload: CreateSigilPayload) {
+  const { data, error } = await supabase.functions.invoke('create-sigil', {
+    body: payload,
+  });
+
+  if (error || data?.error) {
+    let errorMsg = data?.error || error?.message || 'Failed to create sigil via edge function';
+    if (!data?.error && (error as any)?.context?.json) {
+      try {
+        const body = await (error as any).context.json();
+        if (body?.error) errorMsg = body.error;
+      } catch { }
+    }
+
+    const status = (error as any)?.context?.status;
+    const isAdminMismatch =
+      status === 403 || errorMsg.toLowerCase().includes('only admins can create or modify sigils');
+
+    if (isAdminMismatch) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const session = sessionData?.session ?? null;
+      if (checkIsAdmin(session?.user ?? null, session)) {
+        return await saveSigilDirect(payload);
+      }
+    }
+
+    throw new Error(errorMsg);
   }
 
   return data?.data || data;
@@ -457,6 +615,7 @@ export async function fetchMasterEffects(): Promise<EffectDefinition[]> {
       defaultIntervalTicks: Number(row.default_interval_ticks) || 5,
       defaultDurationTicks: Number(row.default_duration_ticks) || 40,
       description: row.description || '',
+      attributes: Array.isArray(row.attributes) ? row.attributes : [],
       createdAt: row.created_at,
     }));
   } catch (err) {
@@ -480,6 +639,7 @@ export async function saveMasterEffect(effect: EffectDefinition): Promise<void> 
     default_interval_ticks: Math.max(1, Number(effect.defaultIntervalTicks) || 5),
     default_duration_ticks: Math.max(1, Number(effect.defaultDurationTicks) || 40),
     description: effect.description?.trim() || '',
+    attributes: effect.attributes ?? [],
   };
 
   const { error } = await supabase

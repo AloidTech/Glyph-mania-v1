@@ -42,7 +42,7 @@ export interface GameState {
   activeScreen: ScreenState;
   settings: SettingsState;
   selectedTestingGlyphs: any[];
-  testingGroundMode: 'ISOMETRIC' | 'OBLIQUE' | 'SIDE_VIEW';
+  testingGroundMode: 'SIDE_VIEW';
   glyphHeldState: 'none' | 'aim' | 'place' | 'held';
 
   // Navigation & Actions
@@ -52,7 +52,7 @@ export interface GameState {
   updateSettings: (partial: Partial<SettingsState>) => void;
   setSelectedTestingGlyphs: (glyphs: any[]) => void;
   startTestingGround: (glyphs: any[]) => void;
-  setTestingGroundMode: (mode: 'ISOMETRIC' | 'OBLIQUE' | 'SIDE_VIEW') => void;
+  setTestingGroundMode: (mode: 'SIDE_VIEW') => void;
   setGlyphHeldState: (state: 'none' | 'aim' | 'place' | 'held') => void;
 }
 

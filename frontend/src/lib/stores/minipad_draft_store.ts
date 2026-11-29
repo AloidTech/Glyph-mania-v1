@@ -1,7 +1,5 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { StrokeData } from 'atrament';
-import type { WorkshopGlyphItem } from '../../components/WorkshopCatalogMenu/GlyphCard';
 
 const safeLocalStorage = {
   getItem: (name: string): string | null => {
@@ -31,54 +29,31 @@ const safeLocalStorage = {
   },
 };
 
-export interface MiniPadDraftState {
-  /** Raw live strokes drawn on the mini drawing pad */
-  activeStrokes: StrokeData[];
-  /** The current active glyph formed or cast on the mini pad */
-  activeGlyph: WorkshopGlyphItem | null;
+/**
+ * UI-only state for the mini drawing pad.
+ * Stroke/draft content now lives in the hotbar store (one draft per hotbar slot),
+ * so this store only remembers whether the parchment scroll is rolled up.
+ */
+export interface MiniPadUiState {
   /** Whether the parchment scroll is currently rolled up */
   isClosed: boolean;
-  lastUpdated: number;
-
-  setLiveStrokes: (strokes: StrokeData[]) => void;
-  setActiveGlyph: (glyph: WorkshopGlyphItem | null) => void;
   setIsClosed: (isClosed: boolean) => void;
-  clearLiveSession: () => void;
 }
 
-export const useMiniPadDraftStore = create<MiniPadDraftState>()(
+export const useMiniPadDraftStore = create<MiniPadUiState>()(
   persist(
     (set) => ({
-      activeStrokes: [],
-      activeGlyph: null,
       isClosed: false,
-      lastUpdated: 0,
-
-      setLiveStrokes: (strokes) => {
-        set({ activeStrokes: strokes, lastUpdated: Date.now() });
-      },
-
-      setActiveGlyph: (glyph) => {
-        set({ activeGlyph: glyph, lastUpdated: Date.now() });
-      },
-
-      setIsClosed: (isClosed) => {
-        set({ isClosed });
-      },
-
-      clearLiveSession: () => {
-        set({ activeStrokes: [], activeGlyph: null, lastUpdated: Date.now() });
-      },
+      setIsClosed: (isClosed) => set({ isClosed }),
     }),
     {
       name: 'minipad-live-drawing-session',
+      version: 2,
       storage: createJSONStorage(() => safeLocalStorage),
-      partialize: (state) => ({
-        activeStrokes: state.activeStrokes,
-        activeGlyph: state.activeGlyph,
-        isClosed: state.isClosed,
-        lastUpdated: state.lastUpdated,
-      }),
+      partialize: (state) => ({ isClosed: state.isClosed }),
+      // Drop legacy activeStrokes/activeGlyph payloads from v1
+      migrate: (persisted) =>
+        ({ isClosed: Boolean((persisted as { isClosed?: boolean } | null)?.isClosed) }) as MiniPadUiState,
     }
   )
 );
