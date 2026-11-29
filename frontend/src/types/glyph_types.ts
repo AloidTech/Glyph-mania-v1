@@ -132,8 +132,14 @@ export interface WorkshopGlyph extends GlyphBase {
     savedAt?: string;
     confidenceScore?: number;
     ringClosed?: boolean;
+    state?: 'draft' | 'editing' | 'saved';
+    /** @deprecated Use state instead */
     isDraft?: boolean;
+    /** @deprecated Use state instead */
     isUnsaved?: boolean;
+    /** @deprecated Use state instead */
+    engravedState?: 'draft' | 'engraved';
+    livePreview?: string;
 }
 
 /** Alias for backwards-compatibility with components importing WorkshopGlyphItem */

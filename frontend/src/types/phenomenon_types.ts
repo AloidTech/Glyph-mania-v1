@@ -1,9 +1,46 @@
+import type { FormType } from './glyph_types';
+
 export type EffectCategory = 'DOT' | 'STAT_MOD';
 export type StatTarget = 'SPEED' | 'ARMOR' | 'POISE' | 'HEALTH_MAX';
 export type ModifierType = 'FLAT' | 'PERCENT_MULT';
 
+/**
+ * Extensible attribute system: each attribute is a discriminated-union member keyed by `type`.
+ * Add a new attribute by adding a member here + a handler in StatusEffectManager / DamageEngine.
+ */
+export type PushPullOrigin = 'PHENO_CENTER' | 'ACTIVATION_CENTER';
+
+/** Fraction (0..1) of the target's effective armor ignored by this effect's damage. */
+export interface BypassArmorAttribute {
+  type: 'BYPASS_ARMOR';
+  fraction: number;
+}
+
+/** Pushes targets away from / pulls them toward an origin at a constant strength. */
+export interface PushPullAttribute {
+  type: 'PUSH_PULL';
+  mode: 'PUSH' | 'PULL';
+  origin: PushPullOrigin;
+  /** Strength in Tile Units per second */
+  strengthTilesPerSec: number;
+}
+
+export type EffectAttribute = BypassArmorAttribute | PushPullAttribute;
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+/** Live positions (px) an effect's attributes can reference. Shared by reference so PHENO_CENTER stays current. */
+export interface EffectOriginContext {
+  phenoCenter: Vec2;
+  activationCenter: Vec2;
+}
+
 export interface EffectDefinition {
   id: string;                      // e.g. 'BURNING', 'SLOW', 'MELT_ARMOR'
+  attributes?: EffectAttribute[];
   label: string;                   // 'Burning', 'Slow'
   category: EffectCategory;        // 'DOT' | 'STAT_MOD'
   targetStat?: StatTarget | null;
@@ -29,6 +66,8 @@ export interface StatusEffectPayload {
   intervalTicks: number;
   durationTicks: number;
   magnitude?: number | null;
+  attributes?: EffectAttribute[];
+  originContext?: EffectOriginContext;
 }
 
 export interface ActiveStatusEffect extends StatusEffectPayload {
@@ -70,12 +109,20 @@ export interface DamageResult {
 }
 
 export interface CombatEntity {
+  /** World position X in continuous Tile Units (TU) */
+  tileX?: number;
+  /** World position Y in continuous Tile Units (TU) */
+  tileY?: number;
+  /** Collision / interaction radius in Tile Units (TU). 1 TU = 96px */
+  radiusTiles?: number;
   isoX: number;
   isoY: number;
   radius: number;
   stats: EntityStats;
   takeDamage(amount: number, elementId?: string): DamageResult;
   attachStatusEffect(payload: StatusEffectPayload): void;
+  /** Displace the entity by a velocity (px/s) held for dtSec (used by PUSH_PULL). */
+  applyForce?(vxPx: number, vyPx: number, dtSec: number): void;
   flashOnHit?(color?: number): void;
   onStagger?(): void;
   onDeath?(): void;
@@ -84,19 +131,26 @@ export interface CombatEntity {
 export interface MovementStateStationary {
   type: 'STATIONARY';
   anchorPoint: { x: number; y: number; z: number };
+  /** Resolved facing unit vector from the phenomenon direction system (defaults to East +X). */
+  directionVector?: { x: number; y: number; z: number };
 }
 
 export interface MovementStateLinearProjectile {
   type: 'LINEAR_PROJECTILE';
   speed: number;
+  /** Projectile speed in logical Tile Units per second (TU/s) */
+  speedTiles?: number;
   directionVector: { x: number; y: number; z: number };
 }
 
 export type MovementState = MovementStateStationary | MovementStateLinearProjectile;
 
 export interface ShapeConfiguration {
-  shapeType: 'SPHERE' | 'RING_VORTEX' | 'LANCE_RAY';
+  shapeType: 'SPHERE' | 'RING_VORTEX' | 'LANCE_RAY' | 'WALL';
+  formType?: FormType;
   radius: number;
+  /** Effect / collision radius in Tile Units (TU). 1 TU = 96px */
+  radiusTiles?: number;
   penetrationCount: number;
 }
 
@@ -122,8 +176,11 @@ export interface EffectorData {
 export interface FormSigilData {
   sigilId: string;
   label: string;
-  shapeType: 'SPHERE' | 'RING_VORTEX' | 'LANCE_RAY';
+  shapeType: 'SPHERE' | 'RING_VORTEX' | 'LANCE_RAY' | 'WALL';
+  formType?: FormType;
   radiusMeters: number;
+  /** Effect radius in Tile Units (TU) */
+  radiusTiles?: number;
   penetrationCount: number;
   hitDamageMultiplier?: number;
   tickDamageMultiplier?: number;
@@ -137,6 +194,8 @@ export interface PositionSigilData {
   label: string;
   behaviorType: 'STATIONARY' | 'LINEAR_PROJECTILE';
   projectileSpeed?: number;
+  /** Projectile speed in Tile Units per second (TU/s) */
+  projectileSpeedTiles?: number;
 }
 
 export type SigilType = 'effector' | 'form' | 'position';
