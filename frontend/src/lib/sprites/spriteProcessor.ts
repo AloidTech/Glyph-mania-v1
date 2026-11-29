@@ -8,6 +8,19 @@
  * - Sprite sheet generation with Phaser 3 animation config
  */
 
+export type SpriteAssetCategory = 'CHARACTER' | 'PHENOMENON' | 'ITEM' | 'GENERAL';
+export type PhenomenonShapePreset = 'SPHERE' | 'RING_VORTEX' | 'LANCE_RAY' | 'WALL' | 'STATIONARY';
+export type VerticalAlignMode = 'BASELINE' | 'CENTER' | 'TOP';
+export type ScaleFitMode = 'FIT_HEIGHT' | 'FIT_WIDTH' | 'FIT_CONTAIN' | 'NONE_1TO1';
+export type CenterCalculationMode = 'TORSO_SPINE' | 'BOUNDING_BOX' | 'CENTER_OF_MASS';
+export type SheetExportLayout = 'HORIZONTAL_STRIP' | 'VERTICAL_STRIP' | 'PACKED_GRID';
+
+export interface FrameTransformConfig {
+  flipX: boolean;
+  flipY: boolean;
+  rotateDeg: 0 | 90 | 180 | 270;
+}
+
 export interface ColorRGB {
   r: number;
   g: number;
@@ -21,7 +34,8 @@ export interface BoundingBox {
   maxY: number;
   width: number;
   height: number;
-  centerX?: number; // True horizontal center of the character (torso/spine core)
+  centerX?: number; // True horizontal center (torso/spine, centroid, or bbox midpoint)
+  centerY?: number; // True vertical center (centroid or bbox midpoint)
 }
 
 export interface NormalizationConfig {
@@ -32,6 +46,17 @@ export interface NormalizationConfig {
   autoCenterHorizontal: boolean;
   outputLogicalSize: number; // e.g. 256
   referenceHeight?: number; // Standing/average reference height to maintain relative scale for crouch/bending frames
+  assetCategory?: SpriteAssetCategory;
+  phenomenonShape?: PhenomenonShapePreset;
+  verticalAlignMode?: VerticalAlignMode;
+  verticalCenterPercent?: number;
+  scaleFitMode?: ScaleFitMode;
+  preserveCanvasPosition?: boolean;
+  centerCalculationMode?: CenterCalculationMode;
+  hardAlphaSnap?: boolean;
+  alphaSnapThreshold?: number;
+  originX?: number;
+  originY?: number;
 }
 
 export const DEFAULT_NORMALIZATION: NormalizationConfig = {
@@ -41,6 +66,130 @@ export const DEFAULT_NORMALIZATION: NormalizationConfig = {
   horizontalCenterPercent: 50, // default exact center (50%)
   autoCenterHorizontal: true,
   outputLogicalSize: 256,
+  assetCategory: 'CHARACTER',
+  phenomenonShape: 'SPHERE',
+  verticalAlignMode: 'BASELINE',
+  verticalCenterPercent: 50,
+  scaleFitMode: 'FIT_HEIGHT',
+  centerCalculationMode: 'TORSO_SPINE',
+  hardAlphaSnap: false,
+  alphaSnapThreshold: 128,
+  originX: 0.5,
+  originY: 0.87,
+};
+
+export const PHENOMENON_SHAPE_PRESETS: Record<PhenomenonShapePreset, Partial<NormalizationConfig>> = {
+  SPHERE: {
+    assetCategory: 'PHENOMENON',
+    phenomenonShape: 'SPHERE',
+    verticalAlignMode: 'CENTER',
+    scaleFitMode: 'FIT_CONTAIN',
+    centerCalculationMode: 'CENTER_OF_MASS',
+    targetHeightPercent: 72,
+    verticalCenterPercent: 50,
+    horizontalCenterPercent: 50,
+    outputLogicalSize: 128,
+    originX: 0.5,
+    originY: 0.5,
+  },
+  RING_VORTEX: {
+    assetCategory: 'PHENOMENON',
+    phenomenonShape: 'RING_VORTEX',
+    verticalAlignMode: 'CENTER',
+    scaleFitMode: 'FIT_CONTAIN',
+    centerCalculationMode: 'BOUNDING_BOX',
+    targetHeightPercent: 84,
+    verticalCenterPercent: 50,
+    horizontalCenterPercent: 50,
+    outputLogicalSize: 256,
+    originX: 0.5,
+    originY: 0.5,
+  },
+  LANCE_RAY: {
+    assetCategory: 'PHENOMENON',
+    phenomenonShape: 'LANCE_RAY',
+    verticalAlignMode: 'CENTER',
+    scaleFitMode: 'FIT_WIDTH',
+    centerCalculationMode: 'BOUNDING_BOX',
+    targetHeightPercent: 88,
+    verticalCenterPercent: 50,
+    horizontalCenterPercent: 50,
+    outputLogicalSize: 256,
+    originX: 0.6,
+    originY: 0.5,
+  },
+  WALL: {
+    assetCategory: 'PHENOMENON',
+    phenomenonShape: 'WALL',
+    verticalAlignMode: 'BASELINE',
+    scaleFitMode: 'FIT_CONTAIN',
+    centerCalculationMode: 'BOUNDING_BOX',
+    targetHeightPercent: 80,
+    bottomBaselinePercent: 10,
+    horizontalCenterPercent: 50,
+    outputLogicalSize: 256,
+    originX: 0.5,
+    originY: 0.9,
+  },
+  STATIONARY: {
+    assetCategory: 'PHENOMENON',
+    phenomenonShape: 'STATIONARY',
+    verticalAlignMode: 'BASELINE',
+    scaleFitMode: 'FIT_CONTAIN',
+    centerCalculationMode: 'BOUNDING_BOX',
+    targetHeightPercent: 80,
+    bottomBaselinePercent: 10,
+    horizontalCenterPercent: 50,
+    outputLogicalSize: 256,
+    originX: 0.5,
+    originY: 0.9,
+  },
+};
+
+export const CATEGORY_PRESETS: Record<SpriteAssetCategory, Partial<NormalizationConfig>> = {
+  CHARACTER: {
+    assetCategory: 'CHARACTER',
+    verticalAlignMode: 'BASELINE',
+    scaleFitMode: 'FIT_HEIGHT',
+    centerCalculationMode: 'TORSO_SPINE',
+    targetHeightPercent: 75,
+    bottomBaselinePercent: 13,
+    horizontalCenterPercent: 50,
+    outputLogicalSize: 256,
+    hardAlphaSnap: false,
+    originX: 0.5,
+    originY: 0.87,
+  },
+  PHENOMENON: {
+    ...PHENOMENON_SHAPE_PRESETS.SPHERE,
+    hardAlphaSnap: false,
+  },
+  ITEM: {
+    assetCategory: 'ITEM',
+    verticalAlignMode: 'CENTER',
+    scaleFitMode: 'FIT_CONTAIN',
+    centerCalculationMode: 'BOUNDING_BOX',
+    targetHeightPercent: 76,
+    verticalCenterPercent: 50,
+    horizontalCenterPercent: 50,
+    outputLogicalSize: 128,
+    hardAlphaSnap: true,
+    originX: 0.5,
+    originY: 0.5,
+  },
+  GENERAL: {
+    assetCategory: 'GENERAL',
+    verticalAlignMode: 'CENTER',
+    scaleFitMode: 'FIT_CONTAIN',
+    centerCalculationMode: 'BOUNDING_BOX',
+    targetHeightPercent: 80,
+    verticalCenterPercent: 50,
+    horizontalCenterPercent: 50,
+    outputLogicalSize: 256,
+    hardAlphaSnap: false,
+    originX: 0.5,
+    originY: 0.5,
+  },
 };
 
 /**
@@ -100,9 +249,104 @@ export function loadImageFromUrl(url: string): Promise<HTMLImageElement> {
 }
 
 /**
+ * Returns true once an HTMLImageElement has finished decoding with non-zero natural dimensions.
+ */
+export function isImageElementReady(img: HTMLImageElement | null | undefined): boolean {
+  return Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+}
+
+/**
+ * Safely resolves pixel dimensions for either an HTMLImageElement or HTMLCanvasElement,
+ * returning { width: 0, height: 0 } if an image has not finished decoding yet.
+ */
+export function getSourceDimensions(
+  source: HTMLImageElement | HTMLCanvasElement | null | undefined
+): { width: number; height: number } {
+  if (!source) return { width: 0, height: 0 };
+  const isImg =
+    (typeof HTMLImageElement !== 'undefined' && source instanceof HTMLImageElement) ||
+    ('naturalWidth' in source && 'complete' in source);
+  if (isImg) {
+    const img = source as HTMLImageElement;
+    if (!img.complete) return { width: 0, height: 0 };
+    return {
+      width: img.naturalWidth || img.width || 0,
+      height: img.naturalHeight || img.height || 0,
+    };
+  }
+  return {
+    width: (source as HTMLCanvasElement).width || 0,
+    height: (source as HTMLCanvasElement).height || 0,
+  };
+}
+
+/**
+ * Samples the 4 corners and 4 edge midpoints of an image or canvas to detect
+ * whether it already has an alpha-transparent perimeter (typical of compiled runtime sheets).
+ */
+export function hasTransparentPerimeter(
+  source: HTMLImageElement | HTMLCanvasElement | null | undefined
+): boolean {
+  const { width: w, height: h } = getSourceDimensions(source);
+  if (w <= 0 || h <= 0 || !source) return false;
+
+  const isCanvas =
+    (typeof HTMLCanvasElement !== 'undefined' && source instanceof HTMLCanvasElement) ||
+    !('complete' in source);
+
+  let canvas: HTMLCanvasElement;
+  let ctx: CanvasRenderingContext2D | null = null;
+
+  if (isCanvas) {
+    canvas = source as HTMLCanvasElement;
+    ctx = canvas.getContext('2d', { willReadFrequently: true });
+  } else if (typeof document !== 'undefined') {
+    canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (ctx) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(source as HTMLImageElement, 0, 0, w, h);
+    }
+  }
+
+  if (!ctx) return false;
+
+  const cornerCoords: [number, number][] = [
+    [0, 0],
+    [w - 1, 0],
+    [0, h - 1],
+    [w - 1, h - 1],
+  ];
+  const midpointCoords: [number, number][] = [
+    [w >> 1, 0],
+    [w >> 1, h - 1],
+    [0, h >> 1],
+    [w - 1, h >> 1],
+  ];
+
+  const isAlphaZero = (x: number, y: number): boolean => {
+    const pixel = ctx!.getImageData(x, y, 1, 1).data;
+    return pixel[3] === 0;
+  };
+
+  let transparentCount = 0;
+  for (const [x, y] of cornerCoords) {
+    if (!isAlphaZero(x, y)) return false;
+    transparentCount++;
+  }
+  for (const [x, y] of midpointCoords) {
+    if (isAlphaZero(x, y)) transparentCount++;
+  }
+
+  return transparentCount >= 6;
+}
+
+/**
  * Removes chroma key background color from an image canvas.
  * Supports:
- * - Color distance threshold
+ * - Color distance threshold (0 = bypass chroma removal and preserve original pixels/alpha)
  * - Edge feathering
  * - "Clean up edges" (alpha choke/erosion) to remove fuzzy semi-transparent pixels from boundary
  * - Color spill suppression (neutralizing residual magenta/green tint on outline)
@@ -110,19 +354,30 @@ export function loadImageFromUrl(url: string): Promise<HTMLImageElement> {
 export function removeChromaBackground(
   source: HTMLImageElement | HTMLCanvasElement,
   chromaColor: ColorRGB,
-  tolerance: number = 45, // 0 to 255 distance threshold
+  tolerance: number = 45, // 0 to 255 distance threshold (0 = keep existing alpha)
   smoothness: number = 4, // feather edge threshold
   cleanUpEdges: number = 2 // pixels to erode / clean up fuzzy semi-transparent edges
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  const w = source.width;
-  const h = source.height;
+  const { width: w, height: h } = getSourceDimensions(source);
+  if (w <= 0 || h <= 0) {
+    canvas.width = 1;
+    canvas.height = 1;
+    return canvas;
+  }
+
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return canvas;
 
-  ctx.drawImage(source, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(source, 0, 0, w, h);
+
+  if (tolerance <= 0) {
+    return canvas;
+  }
+
   const imgData = ctx.getImageData(0, 0, w, h);
   const data = imgData.data;
 
@@ -298,15 +553,134 @@ export function removeChromaBackground(
  * This guarantees that changes to Color Distance Tolerance never cause character scaling
  * or horizontal centering jumps.
  */
+/**
+ * Applies horizontal/vertical flip and 90-degree step rotation to a frame prior to chroma/bounds processing.
+ */
+export function applyFrameTransform(
+  source: HTMLImageElement | HTMLCanvasElement,
+  transform?: FrameTransformConfig
+): HTMLCanvasElement {
+  const { width: srcW, height: srcH } = getSourceDimensions(source);
+  const outCanvas = document.createElement('canvas');
+  if (srcW <= 0 || srcH <= 0) {
+    outCanvas.width = 1;
+    outCanvas.height = 1;
+    return outCanvas;
+  }
+  const rot = transform?.rotateDeg ?? 0;
+  const swapDims = rot === 90 || rot === 270;
+  outCanvas.width = swapDims ? srcH : srcW;
+  outCanvas.height = swapDims ? srcW : srcH;
+
+  const ctx = outCanvas.getContext('2d');
+  if (!ctx) return outCanvas;
+  ctx.imageSmoothingEnabled = false;
+
+  ctx.save();
+  ctx.translate(outCanvas.width / 2, outCanvas.height / 2);
+  if (rot !== 0) {
+    ctx.rotate((rot * Math.PI) / 180);
+  }
+  ctx.scale(transform?.flipX ? -1 : 1, transform?.flipY ? -1 : 1);
+  ctx.drawImage(source, -srcW / 2, -srcH / 2, srcW, srcH);
+  ctx.restore();
+
+  return outCanvas;
+}
+
+/**
+ * Samples the RGB color at (x, y) from a canvas or image and returns an uppercase #RRGGBB hex string.
+ */
+export function sampleCanvasPixelHex(
+  canvasOrImg: HTMLCanvasElement | HTMLImageElement,
+  x: number,
+  y: number
+): string {
+  const { width: srcW, height: srcH } = getSourceDimensions(canvasOrImg);
+  if (srcW <= 0 || srcH <= 0) return '#FF00FF';
+
+  let canvas: HTMLCanvasElement;
+  const isCanvas =
+    (typeof HTMLCanvasElement !== 'undefined' && canvasOrImg instanceof HTMLCanvasElement) ||
+    !('complete' in canvasOrImg);
+
+  if (isCanvas) {
+    canvas = canvasOrImg as HTMLCanvasElement;
+  } else {
+    canvas = document.createElement('canvas');
+    canvas.width = srcW;
+    canvas.height = srcH;
+    const tCtx = canvas.getContext('2d');
+    if (tCtx) {
+      tCtx.imageSmoothingEnabled = false;
+      tCtx.drawImage(canvasOrImg, 0, 0, srcW, srcH);
+    }
+  }
+
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || canvas.width <= 0 || canvas.height <= 0) return '#FF00FF';
+
+  const px = Math.max(0, Math.min(canvas.width - 1, Math.floor(x)));
+  const py = Math.max(0, Math.min(canvas.height - 1, Math.floor(y)));
+  const data = ctx.getImageData(px, py, 1, 1).data;
+  const hex =
+    '#' +
+    [data[0], data[1], data[2]]
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase();
+  return hex;
+}
+
+/**
+ * Snaps semi-transparent border pixels to crisp binary 0 or 255 alpha to eliminate fuzzy AI mixel halos.
+ */
+export function applyHardAlphaSnap(
+  sourceCanvas: HTMLCanvasElement,
+  threshold: number = 128
+): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  if (!sourceCanvas || sourceCanvas.width <= 0 || sourceCanvas.height <= 0) {
+    out.width = 1;
+    out.height = 1;
+    return out;
+  }
+  out.width = sourceCanvas.width;
+  out.height = sourceCanvas.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return sourceCanvas;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sourceCanvas, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const data = imgData.data;
+
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] >= threshold) {
+      data[i + 3] = 255;
+    } else {
+      data[i] = 0;
+      data[i + 1] = 0;
+      data[i + 2] = 0;
+      data[i + 3] = 0;
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
 export function getNonTransparentBounds(
   canvas: HTMLCanvasElement,
-  alphaThreshold: number = 25
+  alphaThreshold: number = 25,
+  centerMode: CenterCalculationMode = 'TORSO_SPINE'
 ): BoundingBox | null {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
 
   const w = canvas.width;
   const h = canvas.height;
+  if (w <= 0 || h <= 0) return null;
   const imgData = ctx.getImageData(0, 0, w, h);
   const data = imgData.data;
 
@@ -526,24 +900,34 @@ export function getNonTransparentBounds(
       width: px1 - px0 + 1,
       height: py1 - py0 + 1,
       centerX: Math.round((px0 + px1) / 2),
+      centerY: Math.round((py0 + py1) / 2),
     };
   }
 
-  // Calculate true character center (torso/spine core) across vertical middle 50%
+  // Calculate true character center (torso/spine, weighted centroid, or geometric bounding box midpoint)
   const charHeight = exactMaxY - exactMinY + 1;
   const torsoY0 = exactMinY + Math.round(charHeight * 0.2);
   const torsoY1 = exactMinY + Math.round(charHeight * 0.7);
   let sumTorsoX = 0;
   let torsoPixels = 0;
   let sumAllX = 0;
+  let sumAllY = 0;
+  let sumWeightedX = 0;
+  let sumWeightedY = 0;
+  let sumWeight = 0;
   let allPixels = 0;
 
   for (let y = exactMinY; y <= exactMaxY; y++) {
     const rowOffset = y * w * 4;
     const isTorso = y >= torsoY0 && y <= torsoY1;
     for (let x = exactMinX; x <= exactMaxX; x++) {
-      if (data[rowOffset + x * 4 + 3] >= alphaThreshold) {
+      const a = data[rowOffset + x * 4 + 3];
+      if (a >= alphaThreshold) {
         sumAllX += x;
+        sumAllY += y;
+        sumWeightedX += x * a;
+        sumWeightedY += y * a;
+        sumWeight += a;
         allPixels++;
         if (isTorso) {
           sumTorsoX += x;
@@ -554,12 +938,32 @@ export function getNonTransparentBounds(
   }
 
   let centerX: number;
-  if (torsoPixels >= 8) {
-    centerX = Math.round(sumTorsoX / torsoPixels);
-  } else if (allPixels > 0) {
-    centerX = Math.round(sumAllX / allPixels);
-  } else {
+  let centerY: number;
+
+  if (centerMode === 'BOUNDING_BOX') {
     centerX = Math.round((exactMinX + exactMaxX) / 2);
+    centerY = Math.round((exactMinY + exactMaxY) / 2);
+  } else if (centerMode === 'CENTER_OF_MASS') {
+    if (sumWeight > 0) {
+      centerX = Math.round(sumWeightedX / sumWeight);
+      centerY = Math.round(sumWeightedY / sumWeight);
+    } else if (allPixels > 0) {
+      centerX = Math.round(sumAllX / allPixels);
+      centerY = Math.round(sumAllY / allPixels);
+    } else {
+      centerX = Math.round((exactMinX + exactMaxX) / 2);
+      centerY = Math.round((exactMinY + exactMaxY) / 2);
+    }
+  } else {
+    // TORSO_SPINE (default for characters)
+    if (torsoPixels >= 8) {
+      centerX = Math.round(sumTorsoX / torsoPixels);
+    } else if (allPixels > 0) {
+      centerX = Math.round(sumAllX / allPixels);
+    } else {
+      centerX = Math.round((exactMinX + exactMaxX) / 2);
+    }
+    centerY = Math.round((exactMinY + exactMaxY) / 2);
   }
 
   return {
@@ -570,15 +974,15 @@ export function getNonTransparentBounds(
     width: exactMaxX - exactMinX + 1,
     height: exactMaxY - exactMinY + 1,
     centerX,
+    centerY,
   };
 }
 
 /**
  * Normalizes a transparent sprite onto a standard 1024x1024 anchor canvas:
- * - Scales the character so height = targetCanvasSize * (targetHeightPercent / 100)
- * - Sets the foot baseline = targetCanvasSize * (1 - bottomBaselinePercent / 100)
- * - Guarantees calculated headroom above the head
- * - Automatically centers horizontally
+ * - Scales according to scaleFitMode (FIT_HEIGHT, FIT_WIDTH, FIT_CONTAIN, NONE_1TO1)
+ * - Aligns vertically using BASELINE (foot line), CENTER (geometric/mass centroid), or TOP
+ * - Centers horizontally using computed centerX or geometric bounds center
  */
 export function normalizeSpritePadding(
   transparentCanvas: HTMLCanvasElement,
@@ -594,25 +998,95 @@ export function normalizeSpritePadding(
   // Disable blur interpolation when drawing pixel art
   ctx.imageSmoothingEnabled = false;
 
-  // Calculate target character height
-  const desiredHeight = (targetSize * config.targetHeightPercent) / 100;
-  // If referenceHeight is provided (e.g. average or max standing height), scale relative to that
-  // so bending/crouching frames keep their natural shorter height without blowing up
+  // Calculate scale based on fit mode
+  const desiredSize = (targetSize * config.targetHeightPercent) / 100;
   const refHeight = config.referenceHeight && config.referenceHeight > 0 ? config.referenceHeight : bounds.height;
-  const scale = desiredHeight / refHeight;
+  const fitMode: ScaleFitMode = config.scaleFitMode ?? 'FIT_HEIGHT';
+
+  let scale: number;
+  if (fitMode === 'FIT_WIDTH') {
+    scale = desiredSize / Math.max(1, bounds.width);
+  } else if (fitMode === 'FIT_CONTAIN') {
+    scale = desiredSize / Math.max(1, refHeight, bounds.width);
+  } else if (fitMode === 'NONE_1TO1') {
+    const srcMaxDim = Math.max(1, transparentCanvas.width, transparentCanvas.height);
+    scale = targetSize / srcMaxDim;
+  } else {
+    scale = desiredSize / Math.max(1, refHeight);
+  }
+
+  if (fitMode === 'NONE_1TO1' && config.preserveCanvasPosition) {
+    const shiftX = (((config.horizontalCenterPercent ?? 50) - 50) / 100) * targetSize;
+    const shiftY = (((config.verticalCenterPercent ?? 50) - 50) / 100) * targetSize;
+    const drawW = transparentCanvas.width * scale;
+    const drawH = transparentCanvas.height * scale;
+
+    ctx.drawImage(
+      transparentCanvas,
+      0,
+      0,
+      transparentCanvas.width,
+      transparentCanvas.height,
+      shiftX,
+      shiftY,
+      drawW,
+      drawH
+    );
+
+    const scaledMinX = Math.round(bounds.minX * scale + shiftX);
+    const scaledMinY = Math.round(bounds.minY * scale + shiftY);
+    const scaledW = Math.round(bounds.width * scale);
+    const scaledH = Math.round(bounds.height * scale);
+
+    const preservedBounds: BoundingBox = {
+      minX: scaledMinX,
+      maxX: scaledMinX + scaledW,
+      minY: scaledMinY,
+      maxY: scaledMinY + scaledH,
+      width: scaledW,
+      height: scaledH,
+      centerX: Math.round((bounds.centerX ?? bounds.minX + bounds.width / 2) * scale + shiftX),
+      centerY: Math.round((bounds.centerY ?? bounds.minY + bounds.height / 2) * scale + shiftY),
+    };
+
+    return {
+      canvas: outCanvas,
+      bounds: preservedBounds,
+      scale,
+      topHeadroomPx: scaledMinY,
+    };
+  }
+
   const scaledWidth = bounds.width * scale;
   const scaledHeight = bounds.height * scale;
 
-  // Compute position: anchor character's true center (torso/spine) to target center line
-  const baselineY = targetSize * (1 - config.bottomBaselinePercent / 100);
-  const destY = baselineY - scaledHeight;
+  // Compute horizontal destination X
   const hPercent = config.horizontalCenterPercent ?? 50;
-
-  const charCenterX = bounds.centerX !== undefined ? bounds.centerX : (bounds.minX + bounds.width / 2);
-  const relCenterX = charCenterX - bounds.minX; // Position of character center relative to bounds.minX
-
+  const charCenterX =
+    config.autoCenterHorizontal === false
+      ? bounds.minX + bounds.width / 2
+      : bounds.centerX !== undefined
+      ? bounds.centerX
+      : bounds.minX + bounds.width / 2;
+  const relCenterX = charCenterX - bounds.minX;
   const targetCenterX = targetSize * (hPercent / 100);
-  const destX = targetCenterX - (relCenterX * scale);
+  const destX = targetCenterX - relCenterX * scale;
+
+  // Compute vertical destination Y based on alignment mode
+  const alignMode: VerticalAlignMode = config.verticalAlignMode ?? 'BASELINE';
+  let destY: number;
+  if (alignMode === 'CENTER') {
+    const charCenterY = bounds.centerY !== undefined ? bounds.centerY : bounds.minY + bounds.height / 2;
+    const relCenterY = charCenterY - bounds.minY;
+    const vPercent = config.verticalCenterPercent ?? 50;
+    const targetCenterY = targetSize * (vPercent / 100);
+    destY = targetCenterY - relCenterY * scale;
+  } else if (alignMode === 'TOP') {
+    destY = targetSize * (config.bottomBaselinePercent / 100);
+  } else {
+    const baselineY = targetSize * (1 - config.bottomBaselinePercent / 100);
+    destY = baselineY - scaledHeight;
+  }
 
   ctx.drawImage(
     transparentCanvas,
@@ -634,6 +1108,7 @@ export function normalizeSpritePadding(
     width: Math.round(scaledWidth),
     height: Math.round(scaledHeight),
     centerX: Math.round(targetCenterX),
+    centerY: Math.round(destY + scaledHeight / 2),
   };
 
   return {
@@ -651,15 +1126,19 @@ export function downscaleNearestNeighbor(
   sourceCanvas: HTMLCanvasElement,
   targetSize: number = 256
 ): HTMLCanvasElement {
+  const safeTarget = Math.max(1, Math.round(targetSize || 256));
   const downCanvas = document.createElement('canvas');
-  downCanvas.width = targetSize;
-  downCanvas.height = targetSize;
-  const ctx = downCanvas.getContext('2d')!;
+  downCanvas.width = safeTarget;
+  downCanvas.height = safeTarget;
+  const ctx = downCanvas.getContext('2d');
+  if (!ctx || !sourceCanvas || sourceCanvas.width <= 0 || sourceCanvas.height <= 0) {
+    return downCanvas;
+  }
 
   // CRITICAL for pixel art: disable image smoothing for 100% crisp pixel preservation
   ctx.imageSmoothingEnabled = false;
 
-  ctx.drawImage(sourceCanvas, 0, 0, targetSize, targetSize);
+  ctx.drawImage(sourceCanvas, 0, 0, safeTarget, safeTarget);
   return downCanvas;
 }
 
@@ -682,6 +1161,7 @@ function getFrameContentBounds(canvas: HTMLCanvasElement, alphaThreshold = 20) {
   if (!ctx) return null;
   const w = canvas.width;
   const h = canvas.height;
+  if (w <= 0 || h <= 0) return null;
   const imgData = ctx.getImageData(0, 0, w, h).data;
   let minX = w, minY = h, maxX = -1, maxY = -1;
   for (let y = 0; y < h; y++) {
@@ -706,23 +1186,52 @@ function getFrameContentBounds(canvas: HTMLCanvasElement, alphaThreshold = 20) {
   };
 }
 
+export interface SheetExportOptions {
+  layout?: SheetExportLayout;
+  gridCols?: number;
+  assetCategory?: SpriteAssetCategory;
+  phenomenonShape?: PhenomenonShapePreset;
+  originX?: number;
+  originY?: number;
+  assetName?: string;
+}
+
 /**
- * Stitches an array of downscaled sprite frames into a horizontal sprite sheet strip.
- * Exports comprehensive padding, hitbox offsets, and bounds in the JSON configuration.
+ * Stitches an array of downscaled sprite frames into a sprite sheet strip or packed grid.
+ * Exports comprehensive padding, hitbox offsets, origin pivot, and bounds in the JSON configuration.
  */
 export function generateSpriteSheet(
   frames: { name: string; canvas: HTMLCanvasElement }[],
   frameSize: number = 256,
-  paddingConfig?: SpriteSheetPaddingConfig
+  paddingConfig?: SpriteSheetPaddingConfig,
+  layoutOptions?: SheetExportOptions
 ): { canvas: HTMLCanvasElement; phaserConfig: string } {
+  const layout: SheetExportLayout = layoutOptions?.layout ?? 'HORIZONTAL_STRIP';
+  const count = Math.max(1, frames.length);
+
+  let cols = count;
+  let rows = 1;
+  if (layout === 'VERTICAL_STRIP') {
+    cols = 1;
+    rows = count;
+  } else if (layout === 'PACKED_GRID') {
+    cols = Math.max(1, Math.min(layoutOptions?.gridCols ?? 5, count));
+    rows = Math.ceil(count / cols);
+  }
+
   const sheetCanvas = document.createElement('canvas');
-  sheetCanvas.width = frameSize * frames.length;
-  sheetCanvas.height = frameSize;
+  sheetCanvas.width = frameSize * cols;
+  sheetCanvas.height = frameSize * rows;
   const ctx = sheetCanvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
   const analyzedFrames = frames.map((frame, idx) => {
-    ctx.drawImage(frame.canvas, idx * frameSize, 0, frameSize, frameSize);
+    const col = layout === 'VERTICAL_STRIP' ? 0 : idx % cols;
+    const row = layout === 'VERTICAL_STRIP' ? idx : Math.floor(idx / cols);
+    const drawX = col * frameSize;
+    const drawY = row * frameSize;
+
+    ctx.drawImage(frame.canvas, drawX, drawY, frameSize, frameSize);
     const bounds = getFrameContentBounds(frame.canvas);
     const padTop = bounds ? bounds.minY : 0;
     const padBottom = bounds ? frameSize - 1 - bounds.maxY : 0;
@@ -732,8 +1241,10 @@ export function generateSpriteSheet(
     return {
       index: idx,
       name: frame.name,
-      x: idx * frameSize,
-      y: 0,
+      x: drawX,
+      y: drawY,
+      col,
+      row,
       width: frameSize,
       height: frameSize,
       contentBounds: bounds
@@ -753,23 +1264,111 @@ export function generateSpriteSheet(
     };
   });
 
-  // Calculate canonical padding
+  // Calculate canonical padding & category-aware Phaser hitbox recommendation
+  const assetCategory: SpriteAssetCategory = layoutOptions?.assetCategory ?? 'CHARACTER';
+  const phenomenonShape = layoutOptions?.phenomenonShape;
+  const originX = layoutOptions?.originX ?? 0.5;
+  const originY = layoutOptions?.originY ?? (assetCategory === 'CHARACTER' ? 0.87 : 0.5);
+  const assetKey = layoutOptions?.assetName || (assetCategory === 'PHENOMENON' ? 'pheno_spell' : assetCategory === 'ITEM' ? 'item_sprite' : 'player_idle');
+
   const firstFrame = analyzedFrames[0];
+  const contentW = firstFrame?.contentBounds?.width ?? Math.round(frameSize * 0.65);
   const charHeight = paddingConfig?.targetCharacterHeightGamePx || (firstFrame?.contentBounds?.height ?? Math.round(frameSize * 0.75));
-  const bottomMargin = paddingConfig?.bottomGroundMarginGamePx || (firstFrame?.padding?.bottom ?? Math.round(frameSize * 0.12));
-  const topHeadroom = paddingConfig?.jumpHeadroomGamePx || (firstFrame?.padding?.top ?? Math.round(frameSize * 0.13));
+  const bottomMargin = paddingConfig?.bottomGroundMarginGamePx ?? (firstFrame?.padding?.bottom ?? Math.round(frameSize * 0.12));
+  const topHeadroom = paddingConfig?.jumpHeadroomGamePx ?? (firstFrame?.padding?.top ?? Math.round(frameSize * 0.13));
   const baselineY = paddingConfig?.groundBaselineYGamePx || (frameSize - bottomMargin);
-  const suggestedHitboxW = Math.min(80, Math.round(frameSize * 0.35));
-  const suggestedHitboxH = charHeight;
-  const suggestedOffsetW = Math.round((frameSize - suggestedHitboxW) / 2);
-  const suggestedOffsetH = Math.max(0, frameSize - suggestedHitboxH - bottomMargin);
+
+  let hitboxRecommendation: Record<string, any>;
+  if (assetCategory === 'PHENOMENON' && phenomenonShape === 'SPHERE') {
+    const circleRadius = Math.round(Math.max(contentW, charHeight) * 0.42);
+    const offsetX = Math.round(frameSize / 2 - circleRadius);
+    const offsetY = Math.round(frameSize / 2 - circleRadius);
+    hitboxRecommendation = {
+      type: 'CIRCLE',
+      circleRadius,
+      offsetX,
+      offsetY,
+      phaserSnippet: `this.sprite.setOrigin(${originX}, ${originY}); this.sprite.body.setCircle(${circleRadius}, ${offsetX}, ${offsetY});`,
+    };
+  } else if (assetCategory === 'PHENOMENON' && phenomenonShape === 'RING_VORTEX') {
+    const hitboxW = Math.max(16, Math.round(contentW * 0.78));
+    const hitboxH = charHeight;
+    const offsetX = Math.round((frameSize - hitboxW) / 2);
+    const offsetY = firstFrame?.contentBounds?.y ?? Math.round((frameSize - hitboxH) / 2);
+    hitboxRecommendation = {
+      type: 'TUBE_BOX',
+      hitboxWidth: hitboxW,
+      hitboxHeight: hitboxH,
+      offsetX,
+      offsetY,
+      phaserSnippet: `this.sprite.setOrigin(${originX}, ${originY}); this.sprite.body.setSize(${hitboxW}, ${hitboxH}); this.sprite.body.setOffset(${offsetX}, ${offsetY});`,
+    };
+  } else if (assetCategory === 'PHENOMENON' && phenomenonShape === 'LANCE_RAY') {
+    const hitboxW = contentW;
+    const hitboxH = Math.max(16, Math.round(charHeight * 0.7));
+    const offsetX = firstFrame?.contentBounds?.x ?? Math.round((frameSize - hitboxW) / 2);
+    const offsetY = Math.round((frameSize - hitboxH) / 2);
+    hitboxRecommendation = {
+      type: 'DIRECTIONAL_BEAM_BOX',
+      hitboxWidth: hitboxW,
+      hitboxHeight: hitboxH,
+      offsetX,
+      offsetY,
+      phaserSnippet: `this.sprite.setOrigin(${originX}, ${originY}); this.sprite.body.setSize(${hitboxW}, ${hitboxH}); this.sprite.body.setOffset(${offsetX}, ${offsetY});`,
+    };
+  } else if (
+    assetCategory === 'ITEM' ||
+    assetCategory === 'GENERAL' ||
+    (assetCategory === 'PHENOMENON' && (phenomenonShape === 'STATIONARY' || phenomenonShape === 'WALL'))
+  ) {
+    const hitboxW = contentW;
+    const hitboxH = charHeight;
+    const offsetX = firstFrame?.contentBounds?.x ?? Math.round((frameSize - hitboxW) / 2);
+    const offsetY = firstFrame?.contentBounds?.y ?? Math.round((frameSize - hitboxH) / 2);
+    hitboxRecommendation = {
+      type: 'CENTERED_BOX',
+      hitboxWidth: hitboxW,
+      hitboxHeight: hitboxH,
+      offsetX,
+      offsetY,
+      phaserSnippet: `this.sprite.setOrigin(${originX}, ${originY}); this.sprite.body.setSize(${hitboxW}, ${hitboxH}); this.sprite.body.setOffset(${offsetX}, ${offsetY});`,
+    };
+  } else {
+    const suggestedHitboxW = Math.min(80, Math.round(frameSize * 0.35));
+    const suggestedHitboxH = charHeight;
+    const suggestedOffsetW = Math.round((frameSize - suggestedHitboxW) / 2);
+    const suggestedOffsetH = Math.max(0, frameSize - suggestedHitboxH - bottomMargin);
+    hitboxRecommendation = {
+      note: 'Apply these hitbox sizes & offsets in Phaser so character feet sit flush on the ground without hovering:',
+      hitboxWidth: suggestedHitboxW,
+      hitboxHeight: suggestedHitboxH,
+      offsetX: suggestedOffsetW,
+      offsetY: suggestedOffsetH,
+      offsetXFormula: '(frameWidth - hitboxWidth) / 2',
+      offsetYFormula: 'frameHeight - hitboxHeight - bottomGroundMargin',
+      phaserSnippet: `this.player.body.setSize(${suggestedHitboxW}, ${suggestedHitboxH}); this.player.body.setOffset(${suggestedOffsetW}, ${suggestedOffsetH});`,
+    };
+  }
+
+  const folderHint =
+    assetCategory === 'PHENOMENON'
+      ? `/sprites/phenomena/${assetKey}_spritesheet.png`
+      : assetCategory === 'ITEM'
+      ? `/sprites/items/${assetKey}_spritesheet.png`
+      : `/sprites/characters/alex/${assetKey}_spritesheet.png`;
 
   const phaserConfigObj = {
-    texture: 'spritesheet',
+    texture: assetKey,
+    assetCategory,
+    ...(phenomenonShape ? { phenomenonShape } : {}),
+    layout,
+    cols,
+    rows,
     frameWidth: frameSize,
     frameHeight: frameSize,
     totalFrames: frames.length,
-    phaserLoadCode: `this.load.spritesheet('player_idle', 'path/to/spritesheet.png', { frameWidth: ${frameSize}, frameHeight: ${frameSize}, margin: 0, spacing: 0 });`,
+    origin: { x: originX, y: originY },
+    phaserLoadCode: `this.load.spritesheet('${assetKey}', '${folderHint}', { frameWidth: ${frameSize}, frameHeight: ${frameSize}, margin: 0, spacing: 0 });`,
     padding: {
       unit: 'game pixels',
       frameSize,
@@ -793,16 +1392,7 @@ export function generateSpriteSheet(
             },
           }
         : {}),
-      hitboxRecommendation: {
-        note: 'Apply these hitbox sizes & offsets in Phaser so character feet sit flush on the ground without hovering:',
-        hitboxWidth: suggestedHitboxW,
-        hitboxHeight: suggestedHitboxH,
-        offsetX: suggestedOffsetW,
-        offsetY: suggestedOffsetH,
-        offsetXFormula: '(frameWidth - hitboxWidth) / 2',
-        offsetYFormula: 'frameHeight - hitboxHeight - bottomGroundMargin',
-        phaserSnippet: `this.player.body.setSize(${suggestedHitboxW}, ${suggestedHitboxH}); this.player.body.setOffset(${suggestedOffsetW}, ${suggestedOffsetH});`,
-      },
+      hitboxRecommendation,
     },
     frames: analyzedFrames,
   };
@@ -875,7 +1465,8 @@ export function detectSpriteSheetFrames(
   image: HTMLImageElement,
   hint?: SpriteSheetDetectOptions,
 ): DetectedFrame[] {
-  const { width, height } = image;
+  const { width, height } = getSourceDimensions(image);
+  if (width <= 0 || height <= 0) return [];
   let cols = hint?.cols ?? 0;
   let rows = hint?.rows ?? 0;
 

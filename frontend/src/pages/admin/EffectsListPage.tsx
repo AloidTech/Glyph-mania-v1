@@ -13,7 +13,7 @@ import {
 import toast from 'react-hot-toast';
 import { useEffectsStore } from '../../lib/stores/effects_store';
 import { saveMasterEffect, deleteMasterEffect } from '../../lib/apis/api';
-import type { EffectDefinition, EffectCategory, StatTarget, ModifierType } from '../../types/phenomenon_types';
+import type { EffectDefinition, EffectCategory, StatTarget, ModifierType, EffectAttribute, PushPullOrigin } from '../../types/phenomenon_types';
 
 export const EffectsListPage: React.FC = () => {
   const { effects, loadEffects, isLoading } = useEffectsStore();
@@ -35,7 +35,46 @@ export const EffectsListPage: React.FC = () => {
   const [intervalTicks, setIntervalTicks] = useState<number>(5);
   const [durationTicks, setDurationTicks] = useState<number>(40);
   const [description, setDescription] = useState('');
+  // Attribute editor state
+  const [bypassPct, setBypassPct] = useState<number>(0);
+  const [ppEnabled, setPpEnabled] = useState(false);
+  const [ppMode, setPpMode] = useState<'PUSH' | 'PULL'>('PUSH');
+  const [ppOrigin, setPpOrigin] = useState<PushPullOrigin>('PHENO_CENTER');
+  const [ppStrength, setPpStrength] = useState<number>(2);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const loadAttributes = (attrs?: EffectAttribute[]) => {
+    const bypass = attrs?.find((a) => a.type === 'BYPASS_ARMOR');
+    const pp = attrs?.find((a) => a.type === 'PUSH_PULL');
+    setBypassPct(bypass && bypass.type === 'BYPASS_ARMOR' ? Math.round(bypass.fraction * 100) : 0);
+    if (pp && pp.type === 'PUSH_PULL') {
+      setPpEnabled(true);
+      setPpMode(pp.mode);
+      setPpOrigin(pp.origin);
+      setPpStrength(pp.strengthTilesPerSec);
+    } else {
+      setPpEnabled(false);
+      setPpMode('PUSH');
+      setPpOrigin('PHENO_CENTER');
+      setPpStrength(2);
+    }
+  };
+
+  const buildAttributes = (): EffectAttribute[] => {
+    const out: EffectAttribute[] = [];
+    if (bypassPct > 0) {
+      out.push({ type: 'BYPASS_ARMOR', fraction: Math.min(1, bypassPct / 100) });
+    }
+    if (ppEnabled) {
+      out.push({
+        type: 'PUSH_PULL',
+        mode: ppMode,
+        origin: ppOrigin,
+        strengthTilesPerSec: Math.max(0, ppStrength),
+      });
+    }
+    return out;
+  };
 
   useEffect(() => {
     if (effects.length === 0) {
@@ -55,6 +94,7 @@ export const EffectsListPage: React.FC = () => {
     setIntervalTicks(5);
     setDurationTicks(40);
     setDescription('');
+    loadAttributes(undefined);
     setIsModalOpen(true);
   };
 
@@ -70,6 +110,7 @@ export const EffectsListPage: React.FC = () => {
     setIntervalTicks(ef.defaultIntervalTicks);
     setDurationTicks(ef.defaultDurationTicks);
     setDescription(ef.description || '');
+    loadAttributes(ef.attributes);
     setIsModalOpen(true);
   };
 
@@ -96,6 +137,7 @@ export const EffectsListPage: React.FC = () => {
         defaultIntervalTicks: Math.max(1, intervalTicks),
         defaultDurationTicks: Math.max(1, durationTicks),
         description: description.trim(),
+        attributes: buildAttributes(),
       };
 
       await saveMasterEffect(payload);
@@ -345,7 +387,9 @@ export const EffectsListPage: React.FC = () => {
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: 1000,
-            padding: '1rem',
+            padding: '2rem 1rem',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget && !isSubmitting) {
@@ -358,6 +402,11 @@ export const EffectsListPage: React.FC = () => {
             style={{
               width: '100%',
               maxWidth: '560px',
+              maxHeight: 'calc(100vh - 4rem)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxSizing: 'border-box',
               padding: '1.75rem',
               boxShadow: 'var(--admin-modal-shadow, 0 20px 40px rgba(0,0,0,0.25))',
               position: 'relative',
@@ -372,6 +421,7 @@ export const EffectsListPage: React.FC = () => {
                 marginBottom: '1.25rem',
                 borderBottom: '1px solid var(--admin-border)',
                 paddingBottom: '0.75rem',
+                flexShrink: 0,
               }}
             >
               <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>
@@ -395,7 +445,27 @@ export const EffectsListPage: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <form
+              onSubmit={handleSubmit}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                flex: 1,
+                minHeight: 0,
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '1rem',
+                  flex: 1,
+                  minHeight: 0,
+                  overflowY: 'auto',
+                  padding: '0.15rem 0.5rem 0.25rem 0.15rem',
+                }}
+              >
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                 <div>
                   <label className="admin-label" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600 }}>
@@ -477,14 +547,14 @@ export const EffectsListPage: React.FC = () => {
                   />
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
-                  <div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.75rem' }}>
+                  <div style={{ minWidth: 0 }}>
                     <label className="admin-label" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600 }}>
                       Target Stat
                     </label>
                     <select
                       className="admin-input"
-                      style={{ width: '100%', boxSizing: 'border-box' }}
+                      style={{ width: '100%', boxSizing: 'border-box', minWidth: 0 }}
                       value={targetStat}
                       onChange={(e) => setTargetStat(e.target.value as StatTarget)}
                       disabled={isSubmitting}
@@ -496,23 +566,35 @@ export const EffectsListPage: React.FC = () => {
                     </select>
                   </div>
 
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <label className="admin-label" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600 }}>
                       Modifier Type
                     </label>
                     <select
                       className="admin-input"
-                      style={{ width: '100%', boxSizing: 'border-box' }}
+                      style={{
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
                       value={modifierType}
                       onChange={(e) => setModifierType(e.target.value as ModifierType)}
                       disabled={isSubmitting}
+                      title={
+                        modifierType === 'PERCENT_MULT'
+                          ? 'PERCENT_MULT (e.g. -35%)'
+                          : 'FLAT (e.g. -20 Armor)'
+                      }
                     >
                       <option value="PERCENT_MULT">PERCENT_MULT (e.g. -35%)</option>
                       <option value="FLAT">FLAT (e.g. -20 Armor)</option>
                     </select>
                   </div>
 
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <label className="admin-label" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600 }}>
                       Magnitude
                     </label>
@@ -520,7 +602,7 @@ export const EffectsListPage: React.FC = () => {
                       type="number"
                       step={modifierType === 'PERCENT_MULT' ? 0.05 : 1}
                       className="admin-input"
-                      style={{ width: '100%', boxSizing: 'border-box' }}
+                      style={{ width: '100%', boxSizing: 'border-box', minWidth: 0 }}
                       value={magnitude}
                       onChange={(e) => setMagnitude(Number(e.target.value))}
                       disabled={isSubmitting}
@@ -571,6 +653,122 @@ export const EffectsListPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Attributes */}
+              <div className="admin-panel" style={{ padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <strong style={{ fontSize: '0.85rem' }}>Attributes</strong>
+
+                <div>
+                  <label className="admin-label" style={{ display: 'block', marginBottom: '0.3rem', fontWeight: 600 }}>
+                    Bypass Armor ({bypassPct}%)
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={bypassPct}
+                    onChange={(e) => setBypassPct(Number(e.target.value))}
+                    disabled={isSubmitting}
+                    style={{ width: '100%' }}
+                  />
+                  <span style={{ fontSize: '0.72rem', color: 'var(--admin-ink-muted)' }}>
+                    Share of target armor ignored by this effect's damage (DoT applies armor at 50% before this).
+                  </span>
+                </div>
+
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    fontWeight: 600,
+                    alignSelf: 'flex-start',
+                    width: 'fit-content',
+                    cursor: isSubmitting ? 'default' : 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={ppEnabled}
+                    onChange={(e) => setPpEnabled(e.target.checked)}
+                    disabled={isSubmitting}
+                  />
+                  Push / Pull
+                </label>
+
+                {ppEnabled && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.75rem', width: '100%' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <label className="admin-label" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600 }}>
+                        Direction
+                      </label>
+                      <select
+                        className="admin-input"
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                        value={ppMode}
+                        onChange={(e) => setPpMode(e.target.value as 'PUSH' | 'PULL')}
+                        disabled={isSubmitting}
+                        title={ppMode === 'PUSH' ? 'PUSH (away from origin)' : 'PULL (toward origin)'}
+                      >
+                        <option value="PUSH">PUSH (away from origin)</option>
+                        <option value="PULL">PULL (toward origin)</option>
+                      </select>
+                    </div>
+
+                    <div style={{ minWidth: 0 }}>
+                      <label className="admin-label" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600 }}>
+                        Origin
+                      </label>
+                      <select
+                        className="admin-input"
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                        value={ppOrigin}
+                        onChange={(e) => setPpOrigin(e.target.value as PushPullOrigin)}
+                        disabled={isSubmitting}
+                        title={ppOrigin === 'PHENO_CENTER' ? 'Center of pheno' : 'Center of activation'}
+                      >
+                        <option value="PHENO_CENTER">Center of pheno</option>
+                        <option value="ACTIVATION_CENTER">Center of activation</option>
+                      </select>
+                    </div>
+
+                    <div style={{ minWidth: 0 }}>
+                      <label className="admin-label" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600 }}>
+                        Strength
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.25}
+                        className="admin-input"
+                        style={{ width: '100%', boxSizing: 'border-box', minWidth: 0 }}
+                        value={ppStrength}
+                        onChange={(e) => setPpStrength(Number(e.target.value))}
+                        disabled={isSubmitting}
+                        title="Strength in tiles/second"
+                      />
+                      <span style={{ fontSize: '0.72rem', color: 'var(--admin-ink-muted)' }}>
+                        Tiles per second
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="admin-label" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600 }}>
                   Description / Lore
@@ -584,15 +782,17 @@ export const EffectsListPage: React.FC = () => {
                   disabled={isSubmitting}
                 />
               </div>
+              </div>
 
               <div
                 style={{
                   display: 'flex',
                   justifyContent: 'flex-end',
                   gap: '0.75rem',
-                  marginTop: '0.5rem',
+                  marginTop: '1rem',
                   borderTop: '1px solid var(--admin-border)',
                   paddingTop: '1rem',
+                  flexShrink: 0,
                 }}
               >
                 <button

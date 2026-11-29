@@ -1,12 +1,14 @@
 import React, { useEffect } from 'react';
-import { Outlet, Link } from 'react-router-dom';
+import { Outlet, Link, useLocation } from 'react-router-dom';
 import { WarningCircleIcon } from '@phosphor-icons/react';
 import { useTrainingStore, subscribeToRealtimeTrainingExamples } from '../../lib/ml/training_store';
 import { useAdminSigilsStore, subscribeToRealtimeSigils } from '../../lib/stores/admin_sigils_store';
 import { useElementsStore, subscribeToRealtimeElements } from '../../lib/stores/elements_store';
 import { AdminNavBar } from '../../components/admin/AdminNavBar';
+import { AdminErrorBoundary } from '../../components/admin/AdminErrorBoundary';
 
 export const AdminLayout: React.FC = () => {
+  const location = useLocation();
   const untrainedCount = useTrainingStore((state) => state.getUntrainedExamplesCount());
   const sigils = useAdminSigilsStore((state) => state.sigils);
   const firstSigilId = sigils.length > 0 ? sigils[0].id : null;
@@ -68,7 +70,9 @@ export const AdminLayout: React.FC = () => {
       )}
 
       <main className="admin-main">
-        <Outlet />
+        <AdminErrorBoundary resetKey={location.pathname}>
+          <Outlet />
+        </AdminErrorBoundary>
       </main>
     </div>
   );

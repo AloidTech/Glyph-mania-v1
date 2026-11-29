@@ -1,48 +1,67 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { SplitButton } from '../../components/Common/SplitButton';
 import {
-  Sparkle as SparkleIcon,
-  DownloadSimple as DownloadIcon,
-  Sliders as SlidersIcon,
-  ArrowCounterClockwise as ResetIcon,
-  Eye as EyeIcon,
-  ArrowsClockwise as SyncIcon,
-  Check as CheckIcon,
-  FileArrowUp as UploadIcon,
-  Play as PlayIcon,
-  Pause as PauseIcon,
-  GridFour as GridIcon,
-  ArrowUp as ArrowUpIcon,
-  ArrowDown as ArrowDownIcon,
-  ArrowLeft as ArrowLeftIcon,
-  ArrowRight as ArrowRightIcon,
-  CaretLeft as CaretLeftIcon,
-  CaretRight as CaretRightIcon,
-  Compass as CompassIcon,
-  Gear as GearIcon,
-  X as CloseIcon,
-  FileText as FileTextIcon,
-  Plus as PlusIcon,
+  SparkleIcon,
+  DownloadSimpleIcon,
+  SlidersIcon,
+  ArrowCounterClockwiseIcon,
+  ArrowClockwiseIcon,
+  ArrowsClockwiseIcon,
+  CheckIcon,
+  UploadSimpleIcon,
+  PlayIcon,
+  PauseIcon,
+  GridFourIcon,
+  FolderOpenIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  CompassIcon,
+  GearIcon,
+  XIcon,
+  PlusIcon,
 } from '@phosphor-icons/react';
 import {
-  ColorRGB,
   BoundingBox,
   NormalizationConfig,
-  DEFAULT_NORMALIZATION,
+  FrameTransformConfig,
+  SpriteAssetCategory,
+  PhenomenonShapePreset,
+  CenterCalculationMode,
+  SheetExportLayout,
+  CATEGORY_PRESETS,
+  PHENOMENON_SHAPE_PRESETS,
   hexToRgb,
   removeChromaBackground,
   getNonTransparentBounds,
   normalizeSpritePadding,
   downscaleNearestNeighbor,
+  applyFrameTransform,
+  sampleCanvasPixelHex,
+  applyHardAlphaSnap,
   generateSpriteSheet,
   downloadCanvasAsPng,
   loadImageFromFile,
-  loadImageFromUrl,
+  buildUniformGrid,
+  isImageElementReady,
+  getSourceDimensions,
+  hasTransparentPerimeter,
   SpriteSheetPaddingConfig,
 } from '../../lib/sprites/spriteProcessor';
-import { useSpriteStudioSettingsStore } from '../../lib/stores/spriteStudioSettingsStore';
+import { BACKGROUND_ASSETS } from '../../lib/sprites/assetPaths';
+import {
+  useSpriteStudioSettingsStore,
+  ElementTag,
+} from '../../lib/stores/spriteStudioSettingsStore';
 import { useSpriteTransferStore } from '../../lib/stores/spriteTransferStore';
-import { SpriteSheetImportModal, SlicedFrameResult } from './SpriteSheetImportModal';
+import { SpriteSheetImportModal } from './SpriteSheetImportModal';
+import { StudioCategoryBar } from '../../components/admin/sprite_studio/StudioCategoryBar';
+import { StudioTransformAndPixelBar } from '../../components/admin/sprite_studio/StudioTransformAndPixelBar';
+import { StudioAlignmentControls } from '../../components/admin/sprite_studio/StudioAlignmentControls';
+import { StudioExportPanel } from '../../components/admin/sprite_studio/StudioExportPanel';
+import {
+  StudioSavedAssetsModal,
+  SpriteManifestEntry,
+} from '../../components/admin/sprite_studio/StudioSavedAssetsModal';
 
 type DirectionKey = string;
 
@@ -57,6 +76,7 @@ interface DirectionSlot {
   bounds: BoundingBox | null;
   rawBounds?: BoundingBox | null;
   topHeadroomPx: number;
+  transform?: FrameTransformConfig;
 
   // Frame-specific settings overrides
   normConfig?: NormalizationConfig;
@@ -76,6 +96,41 @@ const INITIAL_SLOTS: Record<DirectionKey, Omit<DirectionSlot, 'key'>> = {
   NW: { label: 'North-West', sublabel: '3/4 Rear-Left', sourceImage: null, fileName: null, normalizedCanvas: null, downscaledCanvas: null, bounds: null, rawBounds: null, topHeadroomPx: 0 },
   NE: { label: 'North-East', sublabel: '3/4 Rear-Right', sourceImage: null, fileName: null, normalizedCanvas: null, downscaledCanvas: null, bounds: null, rawBounds: null, topHeadroomPx: 0 },
 };
+
+interface SlotHistoryData {
+  key: DirectionKey;
+  label: string;
+  sublabel: string;
+  sourceImage: HTMLImageElement | null;
+  fileName: string | null;
+  transform?: FrameTransformConfig;
+  normConfig?: NormalizationConfig;
+  chromaHex?: string;
+  tolerance?: number;
+  smoothness?: number;
+  cleanUpEdges?: number;
+}
+
+interface StudioHistorySnapshot {
+  label: string;
+  anchorMode: 'COMPASS' | 'NUMBERED';
+  slotOrder: string[];
+  activeDirection: DirectionKey;
+  slots: Record<DirectionKey, SlotHistoryData>;
+  assetCategory: SpriteAssetCategory;
+  phenomenonShape: PhenomenonShapePreset;
+  assetNamePrefix: string;
+  elementTag: ElementTag;
+  chromaHex: string;
+  tolerance: number;
+  smoothness: number;
+  cleanUpEdges: number;
+  normConfig: NormalizationConfig;
+  sheetExportLayout: SheetExportLayout;
+  exportGridCols: number;
+}
+
+const MAX_STUDIO_HISTORY = 30;
 
 export const SpriteStudioPage: React.FC = () => {
   // Transfer store for incoming frames from VideoFramePickerPage or external slicers
@@ -98,6 +153,13 @@ export const SpriteStudioPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'RAW' | 'NORMALIZED_1024' | 'DOWNSCALED_256' | 'PLAYER'>('NORMALIZED_1024');
   // Dedicated Sprite Studio Settings Store (persisted via Zustand / localStorage)
   const {
+    assetCategory,
+    phenomenonShape,
+    assetNamePrefix,
+    elementTag,
+    sheetExportLayout,
+    exportGridCols,
+    previewFps,
     chromaHex,
     tolerance,
     smoothness,
@@ -106,6 +168,13 @@ export const SpriteStudioPage: React.FC = () => {
     previewBg,
     showGuides,
     zoomLevel,
+    setAssetCategory,
+    setPhenomenonShape,
+    setAssetNamePrefix,
+    setElementTag,
+    setSheetExportLayout,
+    setExportGridCols,
+    setPreviewFps,
     setChromaHex,
     setTolerance,
     setSmoothness,
@@ -121,9 +190,13 @@ export const SpriteStudioPage: React.FC = () => {
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
+  const [isSavedAssetsOpen, setIsSavedAssetsOpen] = useState<boolean>(false);
+  const [slicerInitialSheet, setSlicerInitialSheet] = useState<{ url: string; name: string } | null>(null);
   const [importBannerMsg, setImportBannerMsg] = useState<string | null>(null);
   const [isLoadingImage, setIsLoadingImage] = useState<boolean>(false);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
+  const [isEyedropperActive, setIsEyedropperActive] = useState<boolean>(false);
+  const preEyedropperViewRef = useRef<'RAW' | 'NORMALIZED_1024' | 'DOWNSCALED_256' | 'PLAYER' | null>(null);
   // Even padding lock: when true the bottom margin slider is disabled and
   // auto-computed as (100 - targetHeightPercent) / 2 whenever height changes
   const [isEvenPaddingLocked, setIsEvenPaddingLocked] = useState<boolean>(false);
@@ -132,6 +205,48 @@ export const SpriteStudioPage: React.FC = () => {
   // Track the last parameter group that was changed, so "Apply Last Change" knows what to broadcast
   type ChangeableParam = 'chromaHex' | 'tolerance' | 'smoothness' | 'cleanUpEdges' | 'normConfig';
   const lastChangedParamRef = useRef<ChangeableParam | null>(null);
+
+  // Undo / Redo history refs & UI summary state
+  const undoStackRef = useRef<StudioHistorySnapshot[]>([]);
+  const redoStackRef = useRef<StudioHistorySnapshot[]>([]);
+  const committedSnapshotRef = useRef<StudioHistorySnapshot | null>(null);
+  const hasInitializedHistoryRef = useRef<boolean>(false);
+  const isRestoringHistoryRef = useRef<boolean>(false);
+  const pendingHistoryActionRef = useRef<{ label: string; immediate: boolean } | null>(null);
+  const historyDebounceRef = useRef<number | null>(null);
+  const [historyUiState, setHistoryUiState] = useState<{
+    canUndo: boolean;
+    canRedo: boolean;
+    undoCount: number;
+    redoCount: number;
+    nextUndoLabel: string;
+    nextRedoLabel: string;
+  }>({
+    canUndo: false,
+    canRedo: false,
+    undoCount: 0,
+    redoCount: 0,
+    nextUndoLabel: '',
+    nextRedoLabel: '',
+  });
+
+  const syncHistoryUi = useCallback(() => {
+    const u = undoStackRef.current;
+    const r = redoStackRef.current;
+    setHistoryUiState({
+      canUndo: u.length > 0,
+      canRedo: r.length > 0,
+      undoCount: u.length,
+      redoCount: r.length,
+      nextUndoLabel: u.length > 0 ? u[u.length - 1].label : '',
+      nextRedoLabel: r.length > 0 ? r[r.length - 1].label : '',
+    });
+  }, []);
+
+  const markPendingHistory = (label: string, immediate: boolean = true) => {
+    if (isRestoringHistoryRef.current) return;
+    pendingHistoryActionRef.current = { label, immediate };
+  };
 
   // Player preview animation state
   const [isPlayingRotation, setIsPlayingRotation] = useState<boolean>(false);
@@ -156,6 +271,7 @@ export const SpriteStudioPage: React.FC = () => {
 
   // Wipe a slot back to empty (used by the red X in the upload box)
   const clearSlot = (dirKey: DirectionKey) => {
+    markPendingHistory(`Clear ${dirKey}`, true);
     setSlots((prev) => ({
       ...prev,
       [dirKey]: {
@@ -185,10 +301,10 @@ export const SpriteStudioPage: React.FC = () => {
   const [autoCrouchScale, setAutoCrouchScale] = useState<boolean>(true);
   const isSyncingFromSlotRef = useRef<boolean>(false);
 
-  // Auto-detect reference standing height across loaded frames
+  // Auto-detect reference standing height across loaded character frames
   // Averages the upper half of heights to isolate standard standing frames from crouch/bending outliers
   const calculatedReferenceHeight = useMemo(() => {
-    if (!autoCrouchScale) return undefined;
+    if (!autoCrouchScale || assetCategory !== 'CHARACTER') return undefined;
     const loaded = Object.values(slots).filter((s) => s.sourceImage && s.rawBounds && s.rawBounds.height > 20);
     if (loaded.length < 2) return undefined;
 
@@ -196,7 +312,7 @@ export const SpriteStudioPage: React.FC = () => {
     const upperHalf = heights.slice(Math.floor(heights.length / 2));
     const avgStanding = Math.round(upperHalf.reduce((sum, h) => sum + h, 0) / upperHalf.length);
     return avgStanding;
-  }, [slots, autoCrouchScale]);
+  }, [slots, autoCrouchScale, assetCategory]);
 
   // Process a single slot with its specific or overridden parameters
   const processSlot = (
@@ -206,54 +322,195 @@ export const SpriteStudioPage: React.FC = () => {
     tolOverride?: number,
     smOverride?: number,
     cleanOverride?: number,
-    refHOverride?: number
+    refHOverride?: number,
+    transformOverride?: FrameTransformConfig
   ): DirectionSlot => {
-    if (!slot || !slot.sourceImage) {
+    if (!slot || !isImageElementReady(slot.sourceImage)) {
       return { ...slot, normalizedCanvas: null, downscaledCanvas: null, bounds: null, rawBounds: null, topHeadroomPx: 0 };
     }
 
-    const hex = hexOverride ?? slot.chromaHex ?? chromaHex;
-    const tol = tolOverride ?? slot.tolerance ?? tolerance;
-    const sm = smOverride ?? slot.smoothness ?? smoothness;
-    const clean = cleanOverride ?? slot.cleanUpEdges ?? cleanUpEdges;
-    const baseConfig = configOverride ?? slot.normConfig ?? normConfig;
+    try {
+      const hex = hexOverride ?? slot.chromaHex ?? chromaHex;
+      const tol = tolOverride ?? slot.tolerance ?? tolerance;
+      const sm = smOverride ?? slot.smoothness ?? smoothness;
+      const clean = cleanOverride ?? slot.cleanUpEdges ?? cleanUpEdges;
+      const baseConfig = configOverride ?? slot.normConfig ?? normConfig;
+      const activeTransform = transformOverride ?? slot.transform;
 
-    // Apply referenceHeight to preserve crouch/bend scale relative to standing frames
-    const refH = refHOverride !== undefined ? refHOverride : (autoCrouchScale ? calculatedReferenceHeight : undefined);
-    const config: NormalizationConfig = {
-      ...baseConfig,
-      referenceHeight: refH,
-    };
+      // Apply referenceHeight only for characters to preserve crouch/bend scale relative to standing frames
+      const effectiveCategory = baseConfig.assetCategory ?? assetCategory;
+      const refH =
+        effectiveCategory === 'CHARACTER'
+          ? refHOverride !== undefined
+            ? refHOverride
+            : autoCrouchScale
+            ? calculatedReferenceHeight
+            : undefined
+          : undefined;
+      const config: NormalizationConfig = {
+        ...baseConfig,
+        referenceHeight: refH,
+      };
 
-    const chromaRGB = hexToRgb(hex);
-    // 1. Remove chroma background with edge cleanup & despill
-    const transparentCanvas = removeChromaBackground(slot.sourceImage, chromaRGB, tol, sm, clean);
+      const chromaRGB = hexToRgb(hex);
+      // 0. Apply orientation transforms (flip H/V or 90-degree rotations) if configured
+      const hasTransform =
+        activeTransform &&
+        (activeTransform.flipX || activeTransform.flipY || activeTransform.rotateDeg !== 0);
+      const orientedInput = hasTransform
+        ? applyFrameTransform(slot.sourceImage!, activeTransform)
+        : slot.sourceImage!;
 
-    // 2. Find bounding box of non-transparent pixels on transparent canvas
-    const rawBounds = getNonTransparentBounds(transparentCanvas);
-    if (!rawBounds) {
-      return { ...slot, normalizedCanvas: transparentCanvas, downscaledCanvas: null, bounds: null, rawBounds: null, topHeadroomPx: 0 };
+      // 1. Remove chroma background with edge cleanup & despill
+      let transparentCanvas = removeChromaBackground(orientedInput, chromaRGB, tol, sm, clean);
+      if (config.hardAlphaSnap) {
+        transparentCanvas = applyHardAlphaSnap(transparentCanvas, config.alphaSnapThreshold ?? 128);
+      }
+
+      // 2. Find bounding box of non-transparent pixels on transparent canvas
+      const centerMode: CenterCalculationMode = config.centerCalculationMode ?? 'TORSO_SPINE';
+      const rawBounds = getNonTransparentBounds(transparentCanvas, 25, centerMode);
+      if (!rawBounds) {
+        return {
+          ...slot,
+          transform: activeTransform,
+          normalizedCanvas: transparentCanvas,
+          downscaledCanvas: null,
+          bounds: null,
+          rawBounds: null,
+          topHeadroomPx: 0,
+        };
+      }
+
+      // 3. Normalize padding, alignment & origin onto 1024x1024
+      const { canvas: normalizedCanvas, bounds: newBounds, topHeadroomPx } = normalizeSpritePadding(transparentCanvas, rawBounds, config);
+
+      // 4. Downscale to logical pixel art frame size using nearest-neighbor
+      let downscaledCanvas = downscaleNearestNeighbor(normalizedCanvas, config.outputLogicalSize);
+      if (config.hardAlphaSnap) {
+        downscaledCanvas = applyHardAlphaSnap(downscaledCanvas, config.alphaSnapThreshold ?? 128);
+      }
+
+      return {
+        ...slot,
+        transform: activeTransform,
+        normConfig: baseConfig,
+        chromaHex: hex,
+        tolerance: tol,
+        smoothness: sm,
+        cleanUpEdges: clean,
+        normalizedCanvas,
+        downscaledCanvas,
+        bounds: newBounds,
+        rawBounds,
+        topHeadroomPx,
+      };
+    } catch (err) {
+      console.error('[SpriteStudio] Failed to process slot:', err);
+      return { ...slot, normalizedCanvas: null, downscaledCanvas: null, bounds: null, rawBounds: null, topHeadroomPx: 0 };
     }
+  };
 
-    // 3. Normalize padding & headroom onto 1024x1024
-    const { canvas: normalizedCanvas, bounds: newBounds, topHeadroomPx } = normalizeSpritePadding(transparentCanvas, rawBounds, config);
+  // Switch workflow category and re-process loaded frames with matching preset
+  const handleCategoryChange = (cat: SpriteAssetCategory) => {
+    markPendingHistory(`Switch Category (${cat})`, true);
+    setAssetCategory(cat);
+    const preset =
+      cat === 'PHENOMENON' ? PHENOMENON_SHAPE_PRESETS[phenomenonShape] : CATEGORY_PRESETS[cat];
+    const nextConfig: NormalizationConfig = { ...normConfig, ...preset };
+    const anyLoaded = slotOrder.some((k) => isImageElementReady(slots[k]?.sourceImage));
 
-    // 4. Downscale by 4x to 256x256 using nearest-neighbor
-    const downscaledCanvas = downscaleNearestNeighbor(normalizedCanvas, config.outputLogicalSize);
+    if (anyLoaded) {
+      setSlots((prev) => {
+        const updated = { ...prev };
+        slotOrder.forEach((k) => {
+          if (isImageElementReady(updated[k]?.sourceImage)) {
+            updated[k] = processSlot(updated[k], nextConfig);
+          }
+        });
+        return updated;
+      });
+    } else if (cat !== 'CHARACTER' && anchorMode === 'COMPASS') {
+      switchToNumberedMode();
+    } else if (cat === 'CHARACTER' && anchorMode === 'NUMBERED') {
+      switchToCompassMode();
+    }
+  };
 
-    return {
-      ...slot,
-      normConfig: baseConfig,
-      chromaHex: hex,
-      tolerance: tol,
-      smoothness: sm,
-      cleanUpEdges: clean,
-      normalizedCanvas,
-      downscaledCanvas,
-      bounds: newBounds,
-      rawBounds,
-      topHeadroomPx,
-    };
+  const handleShapeChange = (shape: PhenomenonShapePreset) => {
+    markPendingHistory(`Switch Shape (${shape})`, true);
+    setPhenomenonShape(shape);
+    const nextConfig: NormalizationConfig = { ...normConfig, ...PHENOMENON_SHAPE_PRESETS[shape] };
+    setSlots((prev) => {
+      const updated = { ...prev };
+      slotOrder.forEach((k) => {
+        if (isImageElementReady(updated[k]?.sourceImage)) {
+          updated[k] = processSlot(updated[k], nextConfig);
+        }
+      });
+      return updated;
+    });
+  };
+
+  const handleTransformChange = (partial: Partial<FrameTransformConfig>) => {
+    markPendingHistory('Transform Frame', true);
+    setSlots((prev) => {
+      const curr = prev[activeDirection];
+      if (!curr) return prev;
+      const nextTransform: FrameTransformConfig = {
+        flipX: false,
+        flipY: false,
+        rotateDeg: 0,
+        ...curr.transform,
+        ...partial,
+      };
+      return {
+        ...prev,
+        [activeDirection]: isImageElementReady(curr.sourceImage)
+          ? processSlot(curr, normConfig, undefined, undefined, undefined, undefined, undefined, nextTransform)
+          : { ...curr, transform: nextTransform },
+      };
+    });
+  };
+
+  const handleResetTransform = () => {
+    handleTransformChange({ flipX: false, flipY: false, rotateDeg: 0 });
+  };
+
+  const handleToggleEyedropper = () => {
+    setIsEyedropperActive((prev) => {
+      const next = !prev;
+      if (next && activeSlot.sourceImage && viewMode !== 'RAW') {
+        preEyedropperViewRef.current = viewMode;
+        setViewMode('RAW');
+      } else if (!next && preEyedropperViewRef.current) {
+        setViewMode(preEyedropperViewRef.current);
+        preEyedropperViewRef.current = null;
+      }
+      return next;
+    });
+  };
+
+  const handleMainCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!isEyedropperActive) return;
+    const canvas = mainPreviewCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
+    const px = Math.floor((e.clientX - rect.left) * scaleX);
+    const py = Math.floor((e.clientY - rect.top) * scaleY);
+    const sampledHex = sampleCanvasPixelHex(canvas, px, py);
+    markPendingHistory(`Pick Chroma ${sampledHex}`, true);
+    setChromaHex(sampledHex);
+    if (tolerance === 0) {
+      setTolerance(45);
+    }
+    setIsEyedropperActive(false);
+    if (preEyedropperViewRef.current) {
+      setViewMode(preEyedropperViewRef.current);
+      preEyedropperViewRef.current = null;
+    }
   };
 
   // When activeDirection changes, synchronize UI sliders to the newly active frame's specific settings
@@ -278,8 +535,8 @@ export const SpriteStudioPage: React.FC = () => {
       setCleanUpEdges(slot.cleanUpEdges);
     }
 
-    // If this slot has a source image but hasn't had its canvas generated, process it
-    if (slot.sourceImage && !slot.normalizedCanvas) {
+    // If this slot has a ready source image but hasn't had its canvas generated, process it
+    if (isImageElementReady(slot.sourceImage) && !slot.normalizedCanvas) {
       setSlots((prev) => ({
         ...prev,
         [activeDirection]: processSlot(prev[activeDirection]),
@@ -316,7 +573,7 @@ export const SpriteStudioPage: React.FC = () => {
     setSlots((prev) => {
       const updated = { ...prev };
       const current = updated[activeDirection];
-      if (current && current.sourceImage) {
+      if (current && isImageElementReady(current.sourceImage)) {
         updated[activeDirection] = processSlot(
           current,
           normConfig,
@@ -337,7 +594,7 @@ export const SpriteStudioPage: React.FC = () => {
       let changed = false;
       const updated = { ...prev };
       Object.keys(updated).forEach((k) => {
-        if (updated[k]?.sourceImage) {
+        if (isImageElementReady(updated[k]?.sourceImage)) {
           updated[k] = processSlot(updated[k], undefined, undefined, undefined, undefined, undefined, calculatedReferenceHeight);
           changed = true;
         }
@@ -357,6 +614,7 @@ export const SpriteStudioPage: React.FC = () => {
 
   // Apply active frame's settings across all uploaded slots
   const handleApplyToAll = useCallback(() => {
+    markPendingHistory('Apply All Settings to Frames', true);
     setSlots((prev) => {
       const updated = { ...prev };
       const active = updated[activeDirection];
@@ -367,7 +625,7 @@ export const SpriteStudioPage: React.FC = () => {
       const activeClean = active?.cleanUpEdges ?? cleanUpEdges;
 
       slotOrder.forEach((k) => {
-        if (updated[k]?.sourceImage) {
+        if (isImageElementReady(updated[k]?.sourceImage)) {
           updated[k] = processSlot(
             updated[k],
             activeNorm,
@@ -386,13 +644,14 @@ export const SpriteStudioPage: React.FC = () => {
   const handleApplyLastChange = useCallback(() => {
     const param = lastChangedParamRef.current;
     if (!param) return;
+    markPendingHistory(`Broadcast ${param}`, true);
 
     setSlots((prev) => {
       const updated = { ...prev };
       const active = updated[activeDirection];
 
       slotOrder.forEach((k) => {
-        if (k === activeDirection || !updated[k]?.sourceImage) return;
+        if (k === activeDirection || !isImageElementReady(updated[k]?.sourceImage)) return;
         const slot = updated[k];
 
         // Overlay only the last-changed parameter from the active frame
@@ -415,24 +674,75 @@ export const SpriteStudioPage: React.FC = () => {
     });
   }, [activeDirection, normConfig, chromaHex, tolerance, smoothness, cleanUpEdges, slotOrder]);
 
+  // Helper to decode a canvas/HTMLImageElement before putting it into Studio slot state
+  const decodeFrameImage = async (
+    item: { name: string; canvas: HTMLCanvasElement; sourceImage?: HTMLImageElement }
+  ): Promise<HTMLImageElement> => {
+    if (isImageElementReady(item.sourceImage)) {
+      return item.sourceImage!;
+    }
+    const dataUrl = item.canvas.toDataURL('image/png');
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(`Failed to decode frame "${item.name}"`));
+      el.src = dataUrl;
+    });
+    if (typeof img.decode === 'function') {
+      await img.decode().catch(() => {});
+    }
+    return img;
+  };
+
   // Helper to import an arbitrary number of frames into dynamic custom anchor slots
-  const importFramesIntoSlots = (
+  const importFramesIntoSlots = async (
     incoming: { name: string; canvas: HTMLCanvasElement; sourceImage?: HTMLImageElement }[],
-    originLabel: string = 'imported'
-  ) => {
+    originLabel: string = 'imported',
+    configOverride?: NormalizationConfig,
+    chromaOverrides?: { tolerance?: number; smoothness?: number; cleanUpEdges?: number }
+  ): Promise<void> => {
     if (incoming.length === 0) return;
+
+    const decodedFrames = await Promise.all(
+      incoming.map(async (item, idx) => {
+        const img = await decodeFrameImage(item);
+        const alreadyTransparent = hasTransparentPerimeter(item.canvas);
+        return {
+          idx,
+          item,
+          img,
+          alreadyTransparent,
+        };
+      })
+    );
+
+    markPendingHistory(`Import from ${originLabel}`, true);
 
     const newSlots: Record<string, DirectionSlot> = {};
     const newOrder: string[] = [];
 
-    incoming.forEach((item, idx) => {
+    decodedFrames.forEach(({ idx, item, img, alreadyTransparent }) => {
       const key = `F${String(idx + 1).padStart(2, '0')}`;
       newOrder.push(key);
 
-      const img = item.sourceImage || new Image();
-      if (!item.sourceImage) {
-        img.src = item.canvas.toDataURL('image/png');
-      }
+      const frameTol =
+        chromaOverrides?.tolerance !== undefined
+          ? chromaOverrides.tolerance
+          : alreadyTransparent
+          ? 0
+          : undefined;
+      const frameSm =
+        chromaOverrides?.smoothness !== undefined
+          ? chromaOverrides.smoothness
+          : alreadyTransparent
+          ? 0
+          : undefined;
+      const frameClean =
+        chromaOverrides?.cleanUpEdges !== undefined
+          ? chromaOverrides.cleanUpEdges
+          : alreadyTransparent
+          ? 0
+          : undefined;
 
       const slot: DirectionSlot = {
         key,
@@ -444,42 +754,44 @@ export const SpriteStudioPage: React.FC = () => {
         downscaledCanvas: null,
         bounds: null,
         topHeadroomPx: 0,
+        normConfig: configOverride ? { ...configOverride } : undefined,
+        ...(frameTol !== undefined ? { tolerance: frameTol } : {}),
+        ...(frameSm !== undefined ? { smoothness: frameSm } : {}),
+        ...(frameClean !== undefined ? { cleanUpEdges: frameClean } : {}),
       };
 
-      const handleImgLoad = () => {
-        setSlots((prev) => {
-          const existing = prev[key];
-          if (existing) {
-            return {
-              ...prev,
-              [key]: processSlot({ ...existing, sourceImage: img }),
-            };
-          }
-          return prev;
-        });
-      };
-
-      if (img.complete && img.naturalWidth > 0) {
-        slot.sourceImage = img;
-        const processed = processSlot(slot);
-        newSlots[key] = processed;
-      } else {
-        img.onload = handleImgLoad;
-        newSlots[key] = slot;
-      }
+      newSlots[key] = processSlot(
+        slot,
+        configOverride,
+        undefined,
+        frameTol,
+        frameSm,
+        frameClean
+      );
     });
+
+    const firstSlot = newSlots[newOrder[0]];
+    isSyncingFromSlotRef.current = true;
+    if (firstSlot?.tolerance !== undefined) setTolerance(firstSlot.tolerance);
+    if (firstSlot?.smoothness !== undefined) setSmoothness(firstSlot.smoothness);
+    if (firstSlot?.cleanUpEdges !== undefined) setCleanUpEdges(firstSlot.cleanUpEdges);
 
     setSlots(newSlots);
     setSlotOrder(newOrder);
     setAnchorMode('NUMBERED');
     setActiveDirection(newOrder[0]);
     setImportBannerMsg(
-      `Successfully loaded ${incoming.length} frames from ${originLabel} into numbered anchor slots. Automatically padded, centered, and scaled!`
+      `Successfully loaded ${incoming.length} frames from ${originLabel} into numbered anchor slots.`
     );
+
+    window.setTimeout(() => {
+      isSyncingFromSlotRef.current = false;
+    }, 40);
   };
 
   // Switch to canonical 8-directional compass mode
   const switchToCompassMode = () => {
+    markPendingHistory('Switch to 8-Dir Compass', true);
     setAnchorMode('COMPASS');
     setSlots((prev) => {
       const next = { ...prev };
@@ -496,6 +808,7 @@ export const SpriteStudioPage: React.FC = () => {
 
   // Switch to numbered anchor list mode (can extend indefinitely)
   const switchToNumberedMode = () => {
+    markPendingHistory('Switch to Numbered Slots', true);
     setAnchorMode('NUMBERED');
     const numberedKeys = Object.keys(slots).filter((k) => k.startsWith('F')).sort();
     if (numberedKeys.length > 0) {
@@ -541,6 +854,7 @@ export const SpriteStudioPage: React.FC = () => {
 
   // Add a new numbered slot to the sequence (indefinite extension)
   const handleAddNumberedSlot = () => {
+    markPendingHistory('Add Frame Slot', true);
     const nextIdx = slotOrder.length + 1;
     const newKey = `F${String(nextIdx).padStart(2, '0')}`;
     const newSlot: DirectionSlot = {
@@ -566,6 +880,7 @@ export const SpriteStudioPage: React.FC = () => {
       alert('You must keep at least one anchor slot in the sequence.');
       return;
     }
+    markPendingHistory(`Delete Slot ${dirKey}`, true);
     const newOrder = slotOrder.filter((k) => k !== dirKey);
     setSlotOrder(newOrder);
     setSlots((prev) => {
@@ -578,6 +893,433 @@ export const SpriteStudioPage: React.FC = () => {
     }
   };
 
+  const inferElementFromAssetName = (name: string): ElementTag | null => {
+    const lower = name.toLowerCase();
+    if (lower.startsWith('fire_')) return 'fire';
+    if (lower.startsWith('water_')) return 'water';
+    if (lower.startsWith('earth_')) return 'earth';
+    if (lower.startsWith('air_')) return 'air';
+    return null;
+  };
+
+  // Load any indexed sprite asset from /sprites/manifest.json into Studio slots
+  const handleLoadSavedAssetIntoStudio = async (entry: SpriteManifestEntry) => {
+    setIsLoadingImage(true);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.crossOrigin = 'anonymous';
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error(`Failed to load ${entry.publicUrl}`));
+        image.src = `${entry.publicUrl}?t=${Date.now()}`;
+      });
+      if (typeof img.decode === 'function') {
+        await img.decode().catch(() => {});
+      }
+
+      const { width: imgW, height: imgH } = getSourceDimensions(img);
+      if (imgW <= 0 || imgH <= 0) {
+        throw new Error(`Loaded image "${entry.publicUrl}" has invalid dimensions (${imgW}×${imgH}).`);
+      }
+
+      const targetCategory: SpriteAssetCategory =
+        entry.assetCategory === 'PHENOMENON' ||
+        entry.assetCategory === 'CHARACTER' ||
+        entry.assetCategory === 'ITEM' ||
+        entry.assetCategory === 'GENERAL'
+          ? entry.assetCategory
+          : entry.domain;
+
+      const targetShape: PhenomenonShapePreset | undefined =
+        entry.phenomenonShape && entry.phenomenonShape in PHENOMENON_SHAPE_PRESETS
+          ? (entry.phenomenonShape as PhenomenonShapePreset)
+          : undefined;
+
+      const basePreset =
+        targetCategory === 'PHENOMENON'
+          ? PHENOMENON_SHAPE_PRESETS[targetShape || phenomenonShape]
+          : CATEGORY_PRESETS[targetCategory];
+
+      const logicalSize =
+        entry.frameWidth > 0 && [64, 128, 256, 512].includes(entry.frameWidth)
+          ? entry.frameWidth
+          : basePreset.outputLogicalSize ?? normConfig.outputLogicalSize;
+
+      const nextConfig: NormalizationConfig = !entry.isAnchor
+        ? {
+            ...normConfig,
+            ...basePreset,
+            outputLogicalSize: logicalSize,
+            ...(entry.origin ? { originX: entry.origin.x, originY: entry.origin.y } : {}),
+            scaleFitMode: 'NONE_1TO1',
+            preserveCanvasPosition: true,
+            verticalAlignMode: 'CENTER',
+            horizontalCenterPercent: 50,
+            verticalCenterPercent: 50,
+            hardAlphaSnap: false,
+          }
+        : {
+            ...normConfig,
+            ...basePreset,
+            outputLogicalSize: logicalSize,
+            ...(entry.origin ? { originX: entry.origin.x, originY: entry.origin.y } : {}),
+            preserveCanvasPosition: false,
+          };
+
+      const targetLayout: SheetExportLayout =
+        entry.layout === 'HORIZONTAL_STRIP' ||
+        entry.layout === 'VERTICAL_STRIP' ||
+        entry.layout === 'PACKED_GRID'
+          ? entry.layout
+          : entry.rows > 1 && entry.cols > 1
+          ? 'PACKED_GRID'
+          : entry.rows > 1
+          ? 'VERTICAL_STRIP'
+          : 'HORIZONTAL_STRIP';
+
+      const cols = Math.max(1, entry.cols || 1);
+      const rows = Math.max(1, entry.rows || 1);
+      const limit = Math.max(1, entry.totalFrames || cols * rows);
+      const frames = buildUniformGrid(imgW, imgH, cols, rows, limit);
+
+      const sliced = frames.map((f, i) => {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(f.w));
+        c.height = Math.max(1, Math.round(f.h));
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(img, f.x, f.y, f.w, f.h, 0, 0, c.width, c.height);
+        }
+        return {
+          name: `${entry.name}_${String(i + 1).padStart(2, '0')}`,
+          canvas: c,
+        };
+      });
+
+      const sheetAlreadyTransparent = sliced.length > 0 && hasTransparentPerimeter(sliced[0].canvas);
+      const inferredElement = inferElementFromAssetName(entry.name);
+
+      isSyncingFromSlotRef.current = true;
+      markPendingHistory(`Load Saved Asset (${entry.name})`, true);
+      setAssetCategory(targetCategory);
+      if (targetShape) setPhenomenonShape(targetShape);
+      if (inferredElement) setElementTag(inferredElement);
+      setAssetNamePrefix(entry.name);
+      setSheetExportLayout(targetLayout);
+      if (targetLayout === 'PACKED_GRID' && cols > 0) {
+        setExportGridCols(cols);
+      }
+      setNormConfig(nextConfig);
+      if (sheetAlreadyTransparent) {
+        setTolerance(0);
+        setSmoothness(0);
+        setCleanUpEdges(0);
+      }
+
+      await importFramesIntoSlots(
+        sliced,
+        `${entry.name} (${cols}×${rows})`,
+        nextConfig,
+        sheetAlreadyTransparent ? { tolerance: 0, smoothness: 0, cleanUpEdges: 0 } : undefined
+      );
+    } catch (err: any) {
+      isSyncingFromSlotRef.current = false;
+      console.error('Failed to load saved asset:', err);
+      alert(err?.message || 'Could not load saved sprite asset.');
+    } finally {
+      setIsLoadingImage(false);
+    }
+  };
+
+  // Undo / Redo snapshot builder & restorer
+  const buildSnapshotFromState = (label: string = 'Edit'): StudioHistorySnapshot => {
+    const slotMap: Record<DirectionKey, SlotHistoryData> = {};
+    for (const k of Object.keys(slots)) {
+      const s = slots[k];
+      slotMap[k] = {
+        key: s.key,
+        label: s.label,
+        sublabel: s.sublabel,
+        sourceImage: s.sourceImage,
+        fileName: s.fileName,
+        transform: s.transform ? { ...s.transform } : undefined,
+        normConfig: s.normConfig ? { ...s.normConfig } : undefined,
+        chromaHex: s.chromaHex,
+        tolerance: s.tolerance,
+        smoothness: s.smoothness,
+        cleanUpEdges: s.cleanUpEdges,
+      };
+    }
+    return {
+      label,
+      anchorMode,
+      slotOrder: [...slotOrder],
+      activeDirection,
+      slots: slotMap,
+      assetCategory,
+      phenomenonShape,
+      assetNamePrefix,
+      elementTag,
+      chromaHex,
+      tolerance,
+      smoothness,
+      cleanUpEdges,
+      normConfig: { ...normConfig },
+      sheetExportLayout,
+      exportGridCols,
+    };
+  };
+
+  const serializeHistorySignature = (snap: StudioHistorySnapshot): string => {
+    const slotSig = snap.slotOrder
+      .map((k) => {
+        const s = snap.slots[k];
+        if (!s) return `${k}:missing`;
+        return [
+          k,
+          s.sourceImage ? `${s.sourceImage.src.length}:${s.sourceImage.src.slice(-32)}` : '0',
+          s.fileName ?? '',
+          s.transform?.flipX ?? false,
+          s.transform?.flipY ?? false,
+          s.transform?.rotateDeg ?? 0,
+          s.chromaHex ?? '',
+          s.tolerance ?? '',
+          s.smoothness ?? '',
+          s.cleanUpEdges ?? '',
+          s.normConfig ? JSON.stringify(s.normConfig) : '',
+        ].join(':');
+      })
+      .join('|');
+
+    return JSON.stringify({
+      anchorMode: snap.anchorMode,
+      slotOrder: snap.slotOrder,
+      assetCategory: snap.assetCategory,
+      phenomenonShape: snap.phenomenonShape,
+      assetNamePrefix: snap.assetNamePrefix,
+      elementTag: snap.elementTag,
+      chromaHex: snap.chromaHex,
+      tolerance: snap.tolerance,
+      smoothness: snap.smoothness,
+      cleanUpEdges: snap.cleanUpEdges,
+      normConfig: snap.normConfig,
+      sheetExportLayout: snap.sheetExportLayout,
+      exportGridCols: snap.exportGridCols,
+      slotSig,
+    });
+  };
+
+  const latestSnapshot = buildSnapshotFromState('Live');
+
+  useEffect(() => {
+    if (!hasInitializedHistoryRef.current) {
+      committedSnapshotRef.current = latestSnapshot;
+      hasInitializedHistoryRef.current = true;
+      return;
+    }
+
+    if (isRestoringHistoryRef.current || isSyncingFromSlotRef.current) {
+      committedSnapshotRef.current = latestSnapshot;
+      pendingHistoryActionRef.current = null;
+      return;
+    }
+
+    const prevCommitted = committedSnapshotRef.current;
+    const prevSig = prevCommitted ? serializeHistorySignature(prevCommitted) : '';
+    const nextSig = serializeHistorySignature(latestSnapshot);
+
+    if (nextSig === prevSig) {
+      pendingHistoryActionRef.current = null;
+      return;
+    }
+
+    if (pendingHistoryActionRef.current?.immediate) {
+      if (historyDebounceRef.current !== null) {
+        window.clearTimeout(historyDebounceRef.current);
+        historyDebounceRef.current = null;
+      }
+      if (prevCommitted) {
+        undoStackRef.current.push({
+          ...prevCommitted,
+          label: pendingHistoryActionRef.current.label,
+        });
+        if (undoStackRef.current.length > MAX_STUDIO_HISTORY) {
+          undoStackRef.current.shift();
+        }
+        redoStackRef.current = [];
+        syncHistoryUi();
+      }
+      committedSnapshotRef.current = {
+        ...latestSnapshot,
+        label: pendingHistoryActionRef.current.label,
+      };
+      pendingHistoryActionRef.current = null;
+      return;
+    }
+
+    // Continuous slider/input change -> debounce history checkpoint by 280ms
+    if (historyDebounceRef.current !== null) {
+      window.clearTimeout(historyDebounceRef.current);
+    }
+    const scheduledSnap = { ...latestSnapshot, label: 'Adjust Parameters' };
+    historyDebounceRef.current = window.setTimeout(() => {
+      historyDebounceRef.current = null;
+      if (isRestoringHistoryRef.current) return;
+      const settledCommitted = committedSnapshotRef.current;
+      const settledPrevSig = settledCommitted ? serializeHistorySignature(settledCommitted) : '';
+      const scheduledSig = serializeHistorySignature(scheduledSnap);
+      if (settledCommitted && settledPrevSig !== scheduledSig) {
+        undoStackRef.current.push({ ...settledCommitted, label: 'Adjust Parameters' });
+        if (undoStackRef.current.length > MAX_STUDIO_HISTORY) {
+          undoStackRef.current.shift();
+        }
+        redoStackRef.current = [];
+        committedSnapshotRef.current = scheduledSnap;
+        syncHistoryUi();
+      }
+    }, 280);
+  }, [
+    slots,
+    slotOrder,
+    anchorMode,
+    assetCategory,
+    phenomenonShape,
+    assetNamePrefix,
+    elementTag,
+    chromaHex,
+    tolerance,
+    smoothness,
+    cleanUpEdges,
+    normConfig,
+    sheetExportLayout,
+    exportGridCols,
+  ]);
+
+  const applyHistorySnapshot = (target: StudioHistorySnapshot) => {
+    isRestoringHistoryRef.current = true;
+    isSyncingFromSlotRef.current = true;
+
+    setAssetCategory(target.assetCategory);
+    setPhenomenonShape(target.phenomenonShape);
+    setAssetNamePrefix(target.assetNamePrefix);
+    setElementTag(target.elementTag);
+    setChromaHex(target.chromaHex);
+    setTolerance(target.tolerance);
+    setSmoothness(target.smoothness);
+    setCleanUpEdges(target.cleanUpEdges);
+    setNormConfig({ ...target.normConfig });
+    setSheetExportLayout(target.sheetExportLayout);
+    setExportGridCols(target.exportGridCols);
+    setAnchorMode(target.anchorMode);
+    setSlotOrder([...target.slotOrder]);
+    setActiveDirection(target.activeDirection);
+
+    const rebuiltSlots: Record<DirectionKey, DirectionSlot> = {};
+    for (const k of Object.keys(target.slots)) {
+      const s = target.slots[k];
+      const baseSlot: DirectionSlot = {
+        key: s.key,
+        label: s.label,
+        sublabel: s.sublabel,
+        sourceImage: s.sourceImage,
+        fileName: s.fileName,
+        transform: s.transform ? { ...s.transform } : undefined,
+        normConfig: s.normConfig ? { ...s.normConfig } : undefined,
+        chromaHex: s.chromaHex,
+        tolerance: s.tolerance,
+        smoothness: s.smoothness,
+        cleanUpEdges: s.cleanUpEdges,
+        normalizedCanvas: null,
+        downscaledCanvas: null,
+        bounds: null,
+        rawBounds: null,
+        topHeadroomPx: 0,
+      };
+      rebuiltSlots[k] = isImageElementReady(s.sourceImage)
+        ? processSlot(
+            baseSlot,
+            s.normConfig ?? target.normConfig,
+            s.chromaHex ?? target.chromaHex,
+            s.tolerance ?? target.tolerance,
+            s.smoothness ?? target.smoothness,
+            s.cleanUpEdges ?? target.cleanUpEdges,
+            undefined,
+            s.transform
+          )
+        : baseSlot;
+    }
+
+    setSlots(rebuiltSlots);
+    committedSnapshotRef.current = target;
+    syncHistoryUi();
+
+    window.setTimeout(() => {
+      isRestoringHistoryRef.current = false;
+      isSyncingFromSlotRef.current = false;
+    }, 60);
+  };
+
+  const handleUndo = useCallback(() => {
+    // If a slider drag hasn't debounced yet, undo the pending drag cleanly back to settled state
+    if (historyDebounceRef.current !== null && committedSnapshotRef.current) {
+      window.clearTimeout(historyDebounceRef.current);
+      historyDebounceRef.current = null;
+      redoStackRef.current.push(buildSnapshotFromState('Adjust Parameters'));
+      applyHistorySnapshot(committedSnapshotRef.current);
+      return;
+    }
+
+    const prevSnap = undoStackRef.current.pop();
+    if (!prevSnap) return;
+    redoStackRef.current.push(buildSnapshotFromState(prevSnap.label));
+    applyHistorySnapshot(prevSnap);
+  }, [latestSnapshot]);
+
+  const handleRedo = useCallback(() => {
+    if (historyDebounceRef.current !== null) {
+      window.clearTimeout(historyDebounceRef.current);
+      historyDebounceRef.current = null;
+    }
+    const nextSnap = redoStackRef.current.pop();
+    if (!nextSnap) return;
+    undoStackRef.current.push(buildSnapshotFromState(nextSnap.label));
+    if (undoStackRef.current.length > MAX_STUDIO_HISTORY) {
+      undoStackRef.current.shift();
+    }
+    applyHistorySnapshot(nextSnap);
+  }, [latestSnapshot]);
+
+  // Global keyboard shortcuts: Ctrl+Z (Undo), Ctrl+Y / Ctrl+Shift+Z (Redo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl) {
+        const tag = targetEl.tagName;
+        if (tag === 'TEXTAREA') return;
+        if (tag === 'INPUT') {
+          const inputType = (targetEl as HTMLInputElement).type;
+          if (inputType !== 'range' && inputType !== 'checkbox' && inputType !== 'button') {
+            return;
+          }
+        }
+      }
+
+      const keyLower = e.key.toLowerCase();
+      if (keyLower === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (keyLower === 'y' || (keyLower === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo, handleRedo]);
+
   // Reset back to canonical 8-directional compass slots
   const resetTo8CompassSlots = () => {
     switchToCompassMode();
@@ -587,7 +1329,7 @@ export const SpriteStudioPage: React.FC = () => {
   // Listen for frames transferred from VideoFramePickerPage
   useEffect(() => {
     if (stagedFrames.length > 0) {
-      importFramesIntoSlots(stagedFrames, 'Video Frame Picker');
+      void importFramesIntoSlots(stagedFrames, 'Video Frame Picker');
       clearStagedFrames();
     }
   }, [stagedFrames]);
@@ -602,19 +1344,39 @@ export const SpriteStudioPage: React.FC = () => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = false;
 
-    const currentSlot = slots[activeDirection];
+    const currentSlot = slots[activeDirection] || activeSlot;
 
     if (viewMode === 'RAW') {
-      if (currentSlot.sourceImage) {
-        canvas.width = currentSlot.sourceImage.width;
-        canvas.height = currentSlot.sourceImage.height;
-        ctx.drawImage(currentSlot.sourceImage, 0, 0);
+      if (isImageElementReady(currentSlot.sourceImage)) {
+        const srcImg = currentSlot.sourceImage!;
+        const { width: srcW, height: srcH } = getSourceDimensions(srcImg);
+        if (srcW > 0 && srcH > 0) {
+          const hasTx =
+            currentSlot.transform &&
+            (currentSlot.transform.flipX ||
+              currentSlot.transform.flipY ||
+              currentSlot.transform.rotateDeg !== 0);
+          if (hasTx) {
+            const transformed = applyFrameTransform(srcImg, currentSlot.transform);
+            canvas.width = transformed.width;
+            canvas.height = transformed.height;
+            ctx.drawImage(transformed, 0, 0);
+          } else {
+            canvas.width = srcW;
+            canvas.height = srcH;
+            ctx.drawImage(srcImg, 0, 0, srcW, srcH);
+          }
 
-        if (showGuides && (currentSlot.rawBounds || currentSlot.bounds)) {
-          const b = currentSlot.rawBounds || currentSlot.bounds!;
-          ctx.strokeStyle = '#00ffff';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(b.minX, b.minY, b.width, b.height);
+          if (showGuides && (currentSlot.rawBounds || currentSlot.bounds)) {
+            const b = currentSlot.rawBounds || currentSlot.bounds!;
+            ctx.strokeStyle = '#00ffff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(b.minX, b.minY, b.width, b.height);
+          }
+        } else {
+          canvas.width = 1024;
+          canvas.height = 1024;
+          drawEmptyPlaceholder(ctx, canvas.width, canvas.height, 'Loading sprite frame...');
         }
       } else {
         canvas.width = 1024;
@@ -633,8 +1395,11 @@ export const SpriteStudioPage: React.FC = () => {
           const ceilingY = currentSlot.topHeadroomPx;
           const baselineY = canvas.height * (1 - normConfig.bottomBaselinePercent / 100);
           const bottomMarginPx = Math.round(canvas.height * (normConfig.bottomBaselinePercent / 100));
+          const alignMode = normConfig.verticalAlignMode ?? 'BASELINE';
+          const centerLineX = (canvas.width * (normConfig.horizontalCenterPercent ?? 50)) / 100;
+          const centerLineY = (canvas.height * (normConfig.verticalCenterPercent ?? 50)) / 100;
 
-          // Draw Character Bounds Outline (Cyan dashed)
+          // Draw Sprite Bounds Outline (Cyan dashed)
           if (currentSlot.bounds) {
             ctx.strokeStyle = 'rgba(0, 255, 255, 0.75)';
             ctx.lineWidth = 2;
@@ -648,8 +1413,7 @@ export const SpriteStudioPage: React.FC = () => {
             ctx.setLineDash([]);
           }
 
-          // Draw Centerline (Subtle blue, bold)
-          const centerLineX = (canvas.width * (normConfig.horizontalCenterPercent ?? 50)) / 100;
+          // Draw Vertical Centerline
           ctx.strokeStyle = 'rgba(0, 136, 255, 0.8)';
           ctx.lineWidth = 3;
           ctx.setLineDash([12, 10]);
@@ -659,56 +1423,136 @@ export const SpriteStudioPage: React.FC = () => {
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // 1. Draw Jump Clearance Ceiling (Green line) - BOLD & HIGH VISIBILITY
-          ctx.shadowColor = 'rgba(0, 255, 136, 0.8)';
-          ctx.shadowBlur = 8;
-          ctx.strokeStyle = '#00ff88';
-          ctx.lineWidth = 6;
-          ctx.setLineDash([20, 12]);
-          ctx.beginPath();
-          ctx.moveTo(0, ceilingY);
-          ctx.lineTo(canvas.width, ceilingY);
-          ctx.stroke();
+          if (alignMode === 'CENTER') {
+            // Horizontal Centerline for reticle intersection
+            ctx.strokeStyle = 'rgba(0, 255, 136, 0.85)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([12, 10]);
+            ctx.beginPath();
+            ctx.moveTo(0, centerLineY);
+            ctx.lineTo(canvas.width, centerLineY);
+            ctx.stroke();
+            ctx.setLineDash([]);
 
-          // 2. Draw Ground Baseline (Yellow line) - BOLD & HIGH VISIBILITY
-          ctx.shadowColor = 'rgba(255, 204, 0, 0.8)';
-          ctx.shadowBlur = 8;
-          ctx.strokeStyle = '#ffcc00';
-          ctx.lineWidth = 6;
-          ctx.setLineDash([20, 12]);
-          ctx.beginPath();
-          ctx.moveTo(0, baselineY);
-          ctx.lineTo(canvas.width, baselineY);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.shadowBlur = 0;
+            const desiredBox = (canvas.width * normConfig.targetHeightPercent) / 100;
+            if (assetCategory === 'PHENOMENON' && phenomenonShape === 'SPHERE') {
+              ctx.strokeStyle = '#00ff88';
+              ctx.lineWidth = 3;
+              ctx.setLineDash([14, 10]);
+              ctx.beginPath();
+              ctx.arc(centerLineX, centerLineY, desiredBox * 0.42, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            } else if (assetCategory === 'PHENOMENON' && phenomenonShape === 'RING_VORTEX') {
+              // Horizontal East-facing funnel tube box & vector indicator
+              const halfLen = desiredBox * 0.48;
+              const halfRad = desiredBox * 0.28;
+              ctx.strokeStyle = '#ffcc00';
+              ctx.lineWidth = 3;
+              ctx.setLineDash([14, 10]);
+              ctx.strokeRect(centerLineX - halfLen, centerLineY - halfRad, halfLen * 2, halfRad * 2);
+              ctx.setLineDash([]);
+              ctx.strokeStyle = '#00ff88';
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              ctx.moveTo(centerLineX - halfLen * 0.7, centerLineY);
+              ctx.lineTo(centerLineX + halfLen * 0.85, centerLineY);
+              ctx.lineTo(centerLineX + halfLen * 0.68, centerLineY - 18);
+              ctx.moveTo(centerLineX + halfLen * 0.85, centerLineY);
+              ctx.lineTo(centerLineX + halfLen * 0.68, centerLineY + 18);
+              ctx.stroke();
+            } else if (assetCategory === 'PHENOMENON' && phenomenonShape === 'LANCE_RAY') {
+              // Forward East vector indicator & pivot marker
+              ctx.strokeStyle = '#ffcc00';
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              ctx.moveTo(canvas.width * 0.08, centerLineY);
+              ctx.lineTo(canvas.width * 0.92, centerLineY);
+              ctx.lineTo(canvas.width * 0.88, centerLineY - 22);
+              ctx.moveTo(canvas.width * 0.92, centerLineY);
+              ctx.lineTo(canvas.width * 0.88, centerLineY + 22);
+              ctx.stroke();
+            } else if (assetCategory === 'ITEM' || assetCategory === 'GENERAL') {
+              // Safe-zone square frame
+              const half = desiredBox / 2;
+              ctx.strokeStyle = 'rgba(0, 255, 136, 0.7)';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([12, 8]);
+              ctx.strokeRect(centerLineX - half, centerLineY - half, desiredBox, desiredBox);
+              ctx.setLineDash([]);
+            }
 
-          // Badges with bold font and dark contrast pills for crisp readability
-          ctx.font = 'bold 22px monospace';
+            // Origin pivot crosshair marker
+            const pivX = canvas.width * (normConfig.originX ?? 0.5);
+            const pivY = canvas.height * (normConfig.originY ?? 0.5);
+            ctx.fillStyle = '#ffcc00';
+            ctx.beginPath();
+            ctx.arc(pivX, pivY, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.stroke();
 
-          // Green ceiling text badge (Top Headroom)
-          const greenText = `JUMP HEADROOM CEILING (${currentSlot.topHeadroomPx} px / ${toGamePxInCanvas(currentSlot.topHeadroomPx)} game px)`;
-          const greenMetrics = ctx.measureText(greenText);
-          const greenY = Math.max(34, ceilingY - 14);
-          ctx.fillStyle = 'rgba(10, 16, 26, 0.9)';
-          ctx.fillRect(12, greenY - 24, greenMetrics.width + 16, 32);
-          ctx.strokeStyle = '#00ff88';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(12, greenY - 24, greenMetrics.width + 16, 32);
-          ctx.fillStyle = '#00ff88';
-          ctx.fillText(greenText, 20, greenY);
+            ctx.font = 'bold 20px monospace';
+            const reticleText = `CENTER RETICLE (${toGamePxInCanvas(centerLineX)}, ${toGamePxInCanvas(centerLineY)} game px)`;
+            const rMetrics = ctx.measureText(reticleText);
+            ctx.fillStyle = 'rgba(10, 16, 26, 0.9)';
+            ctx.fillRect(12, canvas.height - 46, rMetrics.width + 16, 32);
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(12, canvas.height - 46, rMetrics.width + 16, 32);
+            ctx.fillStyle = '#00ff88';
+            ctx.fillText(reticleText, 20, canvas.height - 23);
+          } else {
+            // 1. Draw Jump Clearance Ceiling (Green line)
+            ctx.shadowColor = 'rgba(0, 255, 136, 0.8)';
+            ctx.shadowBlur = 8;
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 6;
+            ctx.setLineDash([20, 12]);
+            ctx.beginPath();
+            ctx.moveTo(0, ceilingY);
+            ctx.lineTo(canvas.width, ceilingY);
+            ctx.stroke();
 
-          // Yellow baseline text badge (Bottom Ground Margin matching even padding)
-          const yellowText = `FOOT GROUND BASELINE (${bottomMarginPx} px / ${toGamePxInCanvas(bottomMarginPx)} game px • Y = ${Math.round(baselineY)})`;
-          const yellowMetrics = ctx.measureText(yellowText);
-          const yellowY = Math.min(canvas.height - 18, baselineY + 30);
-          ctx.fillStyle = 'rgba(10, 16, 26, 0.9)';
-          ctx.fillRect(12, yellowY - 24, yellowMetrics.width + 16, 32);
-          ctx.strokeStyle = '#ffcc00';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(12, yellowY - 24, yellowMetrics.width + 16, 32);
-          ctx.fillStyle = '#ffcc00';
-          ctx.fillText(yellowText, 20, yellowY);
+            // 2. Draw Ground Baseline (Yellow line)
+            ctx.shadowColor = 'rgba(255, 204, 0, 0.8)';
+            ctx.shadowBlur = 8;
+            ctx.strokeStyle = '#ffcc00';
+            ctx.lineWidth = 6;
+            ctx.setLineDash([20, 12]);
+            ctx.beginPath();
+            ctx.moveTo(0, baselineY);
+            ctx.lineTo(canvas.width, baselineY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.shadowBlur = 0;
+
+            // Badges with bold font and dark contrast pills
+            ctx.font = 'bold 22px monospace';
+
+            const greenText = `TOP CLEARANCE (${currentSlot.topHeadroomPx} px / ${toGamePxInCanvas(currentSlot.topHeadroomPx)} game px)`;
+            const greenMetrics = ctx.measureText(greenText);
+            const greenY = Math.max(34, ceilingY - 14);
+            ctx.fillStyle = 'rgba(10, 16, 26, 0.9)';
+            ctx.fillRect(12, greenY - 24, greenMetrics.width + 16, 32);
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(12, greenY - 24, greenMetrics.width + 16, 32);
+            ctx.fillStyle = '#00ff88';
+            ctx.fillText(greenText, 20, greenY);
+
+            const yellowText = `GROUND BASELINE (${bottomMarginPx} px / ${toGamePxInCanvas(bottomMarginPx)} game px • Y = ${Math.round(baselineY)})`;
+            const yellowMetrics = ctx.measureText(yellowText);
+            const yellowY = Math.min(canvas.height - 18, baselineY + 30);
+            ctx.fillStyle = 'rgba(10, 16, 26, 0.9)';
+            ctx.fillRect(12, yellowY - 24, yellowMetrics.width + 16, 32);
+            ctx.strokeStyle = '#ffcc00';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(12, yellowY - 24, yellowMetrics.width + 16, 32);
+            ctx.fillStyle = '#ffcc00';
+            ctx.fillText(yellowText, 20, yellowY);
+          }
 
           // Top right Canvas & Game Frame Size indicator pill
           ctx.textAlign = 'right';
@@ -738,22 +1582,23 @@ export const SpriteStudioPage: React.FC = () => {
         drawEmptyPlaceholder(ctx, canvas.width, canvas.height, 'Awaiting downscaled sprite...');
       }
     }
-  }, [viewMode, activeDirection, slots, showGuides, normConfig]);
+  }, [viewMode, activeDirection, slots, showGuides, normConfig, assetCategory, phenomenonShape]);
 
-  // Rotational player preview loop
+  // Animation / rotation preview loop using configured FPS
   useEffect(() => {
     if (viewMode !== 'PLAYER' || !isPlayingRotation) return;
 
     const availableDirections = slotOrder.filter((d) => !!slots[d]?.sourceImage);
     if (availableDirections.length === 0) return;
 
+    const intervalMs = Math.max(16, Math.round(1000 / Math.max(1, previewFps)));
     const interval = window.setInterval(() => {
       rotationIndexRef.current = (rotationIndexRef.current + 1) % availableDirections.length;
       setActiveDirection(availableDirections[rotationIndexRef.current]);
-    }, 450);
+    }, intervalMs);
 
     return () => clearInterval(interval);
-  }, [viewMode, isPlayingRotation, slots, slotOrder]);
+  }, [viewMode, isPlayingRotation, slots, slotOrder, previewFps]);
 
   const drawEmptyPlaceholder = (ctx: CanvasRenderingContext2D, w: number, h: number, text: string) => {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
@@ -774,6 +1619,7 @@ export const SpriteStudioPage: React.FC = () => {
     try {
       setIsLoadingImage(true);
       const img = await loadImageFromFile(file);
+      markPendingHistory(`Upload ${targetDir} (${file.name})`, true);
       const updatedSlot: DirectionSlot = {
         ...slots[targetDir],
         sourceImage: img,
@@ -805,6 +1651,7 @@ export const SpriteStudioPage: React.FC = () => {
     try {
       setIsLoadingImage(true);
       const img = await loadImageFromFile(file);
+      markPendingHistory(`Drop Image (${file.name})`, true);
       const updatedSlot: DirectionSlot = {
         ...slots[activeDirection],
         sourceImage: img,
@@ -829,21 +1676,41 @@ export const SpriteStudioPage: React.FC = () => {
   const toGamePx = (pxVal: number) => Math.round((pxVal * normConfig.outputLogicalSize) / normConfig.targetCanvasSize);
 
   // Export handlers
+  const safePrefix = (assetNamePrefix || '').trim() || 'sprite';
+
   const handleDownloadActive1024 = () => {
     if (!activeSlot.normalizedCanvas) return;
-    downloadCanvasAsPng(activeSlot.normalizedCanvas, `alex_${activeDirection.toLowerCase()}_anchor_1024.png`);
+    downloadCanvasAsPng(activeSlot.normalizedCanvas, `${safePrefix}_${activeDirection.toLowerCase()}_anchor_1024.png`);
   };
 
-  const handleDownloadActive256 = () => {
+  const handleDownloadActiveLogical = () => {
     if (!activeSlot.downscaledCanvas) return;
-    downloadCanvasAsPng(activeSlot.downscaledCanvas, `alex_${activeDirection.toLowerCase()}_sprite_256.png`);
+    downloadCanvasAsPng(
+      activeSlot.downscaledCanvas,
+      `${safePrefix}_${activeDirection.toLowerCase()}_sprite_${normConfig.outputLogicalSize}.png`
+    );
+  };
+
+  const handleBatchExportIndividual = () => {
+    const readySlots = slotOrder.filter((k) => !!slots[k]?.downscaledCanvas);
+    if (readySlots.length === 0) {
+      alert('Please upload and process at least one sprite slot before exporting.');
+      return;
+    }
+    readySlots.forEach((k, idx) => {
+      const slotCanvas = slots[k].downscaledCanvas!;
+      const rawBase = slots[k].fileName ? slots[k].fileName!.replace(/\.[^/.]+$/, '') : k.toLowerCase();
+      window.setTimeout(() => {
+        downloadCanvasAsPng(slotCanvas, `${safePrefix}_${rawBase}_${normConfig.outputLogicalSize}.png`);
+      }, idx * 140);
+    });
   };
 
   const handleDownloadSpriteSheet = () => {
     const loadedSlots = slotOrder
       .filter((k) => !!slots[k]?.downscaledCanvas)
       .map((k) => ({
-        name: slots[k].fileName ? slots[k].fileName!.replace(/\.[^/.]+$/, '') : `alex_${k.toLowerCase()}`,
+        name: slots[k].fileName ? slots[k].fileName!.replace(/\.[^/.]+$/, '') : `${safePrefix}_${k.toLowerCase()}`,
         canvas: slots[k].downscaledCanvas!,
       }));
 
@@ -869,16 +1736,25 @@ export const SpriteStudioPage: React.FC = () => {
     const { canvas: sheetCanvas, phaserConfig } = generateSpriteSheet(
       loadedSlots,
       normConfig.outputLogicalSize,
-      paddingMetadata
+      paddingMetadata,
+      {
+        layout: sheetExportLayout,
+        gridCols: exportGridCols,
+        assetCategory,
+        phenomenonShape: assetCategory === 'PHENOMENON' ? phenomenonShape : undefined,
+        originX: normConfig.originX,
+        originY: normConfig.originY,
+        assetName: safePrefix,
+      }
     );
-    downloadCanvasAsPng(sheetCanvas, 'alex_directional_spritesheet.png');
+    downloadCanvasAsPng(sheetCanvas, `${safePrefix}_spritesheet.png`);
 
-    // Also download the JSON config with complete padding metadata
+    // Also download the JSON config with complete padding & hitbox metadata
     const blob = new Blob([phaserConfig], { type: 'application/json' });
     const jsonUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = jsonUrl;
-    a.download = 'alex_spritesheet_config.json';
+    a.download = `${safePrefix}_spritesheet_config.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -934,7 +1810,7 @@ export const SpriteStudioPage: React.FC = () => {
     if (previewBg === 'white') return { backgroundColor: '#ffffff' };
     if (previewBg === 'dungeon') {
       return {
-        backgroundImage: 'url(/backgrounds/Dungeon_brick_wall_grey.png)',
+        backgroundImage: `url(${BACKGROUND_ASSETS.DUNGEON_BRICK_GREY})`,
         backgroundSize: '128px 128px',
         backgroundRepeat: 'repeat',
       };
@@ -960,25 +1836,69 @@ export const SpriteStudioPage: React.FC = () => {
           alignItems: 'flex-start',
           borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
           paddingBottom: '1.25rem',
-          marginBottom: '1.5rem',
+          marginBottom: '1.25rem',
         }}
       >
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <SparkleIcon size={28} weight="fill" color="#e2b714" />
             <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, letterSpacing: '0.04em', color: '#1b1f23' }}>
-              SPRITE STUDIO: ANCHOR NORMALIZER & 4× DOWNSCALER
+              SPRITE STUDIO: MULTI-ASSET NORMALIZER &amp; SPRITESHEET BUILDER
             </h1>
           </div>
           <p style={{ margin: '0.35rem 0 0 0', color: '#555566', fontSize: '0.9rem' }}>
-            Strip chroma backgrounds, enforce consistent character scale & jump headroom, and generate razor-sharp 256×256 in-game pixel art sprites.
+            Strip chroma backgrounds, orient &amp; normalize Characters, Phenomena (Sphere / Vortex / Spear / Wall), Items, and pixel-art sprite sheets.
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={() => setIsImportModalOpen(true)}
+            disabled={!historyUiState.canUndo}
+            onClick={handleUndo}
+            className="studio-history-btn"
+            title={historyUiState.canUndo ? `Undo: ${historyUiState.nextUndoLabel} (Ctrl+Z)` : 'Nothing to undo (Ctrl+Z)'}
+          >
+            <ArrowCounterClockwiseIcon size={15} weight="bold" />
+            Undo{historyUiState.undoCount > 0 ? ` (${historyUiState.undoCount})` : ''}
+          </button>
+          <button
+            type="button"
+            disabled={!historyUiState.canRedo}
+            onClick={handleRedo}
+            className="studio-history-btn"
+            title={historyUiState.canRedo ? `Redo: ${historyUiState.nextRedoLabel} (Ctrl+Y)` : 'Nothing to redo (Ctrl+Y)'}
+          >
+            <ArrowClockwiseIcon size={15} weight="bold" />
+            Redo{historyUiState.redoCount > 0 ? ` (${historyUiState.redoCount})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsSavedAssetsOpen(true)}
+            style={{
+              padding: '0.55rem 0.95rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              fontSize: '0.84rem',
+              cursor: 'pointer',
+              background: '#162822',
+              border: '1px solid rgba(0, 255, 136, 0.45)',
+              borderRadius: '6px',
+              color: '#00ff88',
+              fontWeight: 700,
+            }}
+            title="Browse & edit saved spritesheets indexed in /sprites/manifest.json"
+          >
+            <FolderOpenIcon size={16} weight="bold" />
+            Saved Assets
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSlicerInitialSheet(null);
+              setIsImportModalOpen(true);
+            }}
             style={{
               padding: '0.55rem 1rem',
               display: 'inline-flex',
@@ -994,19 +1914,19 @@ export const SpriteStudioPage: React.FC = () => {
             }}
             title="Import and split a sprite sheet image into individual anchors"
           >
-            <GridIcon size={16} weight="bold" />
+            <GridFourIcon size={16} weight="bold" />
             Import Sheet
           </button>
           <SplitButton
             primaryLabel="Apply to All"
-            primaryIcon={<SyncIcon size={16} />}
+            primaryIcon={<ArrowsClockwiseIcon size={16} />}
             onPrimaryClick={handleApplyToAll}
             primaryTitle="Apply chroma key & padding settings to all directional slots"
             options={[
               {
                 key: 'all-settings',
                 label: 'Apply All Settings',
-                icon: <SyncIcon size={14} />,
+                icon: <ArrowsClockwiseIcon size={14} />,
                 description: 'Broadcast every parameter from the active frame to all slots',
                 onClick: handleApplyToAll,
               },
@@ -1021,6 +1941,45 @@ export const SpriteStudioPage: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* Multi-Category Workflow Mode Bar (Character / Phenomenon / Item / General) */}
+      <StudioCategoryBar
+        assetCategory={assetCategory}
+        onCategoryChange={handleCategoryChange}
+        phenomenonShape={phenomenonShape}
+        onShapeChange={handleShapeChange}
+        elementTag={elementTag}
+        onElementChange={setElementTag}
+        assetNamePrefix={assetNamePrefix}
+        onPrefixChange={setAssetNamePrefix}
+      />
+
+      {importBannerMsg && (
+        <div
+          style={{
+            marginBottom: '1rem',
+            padding: '0.6rem 0.9rem',
+            background: 'rgba(0, 255, 136, 0.1)',
+            border: '1px solid rgba(0, 255, 136, 0.35)',
+            borderRadius: 7,
+            color: '#00ff88',
+            fontSize: '0.8rem',
+            fontWeight: 600,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span>{importBannerMsg}</span>
+          <button
+            type="button"
+            onClick={() => setImportBannerMsg(null)}
+            style={{ background: 'transparent', border: 'none', color: '#00ff88', cursor: 'pointer', display: 'flex' }}
+          >
+            <XIcon size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Settings Mini Modal */}
       {isSettingsModalOpen && (
@@ -1068,7 +2027,7 @@ export const SpriteStudioPage: React.FC = () => {
                   display: 'flex',
                 }}
               >
-                <CloseIcon size={18} />
+                <XIcon size={18} />
               </button>
             </div>
 
@@ -1140,7 +2099,7 @@ export const SpriteStudioPage: React.FC = () => {
                   }}
                   title="Download settings JSON"
                 >
-                  <DownloadIcon size={14} color="#00ff88" />
+                  <DownloadSimpleIcon size={14} color="#00ff88" />
                   Export JSON
                 </button>
                 <button
@@ -1163,7 +2122,7 @@ export const SpriteStudioPage: React.FC = () => {
                   }}
                   title="Upload settings JSON"
                 >
-                  <UploadIcon size={14} color="#0088ff" />
+                  <UploadSimpleIcon size={14} color="#0088ff" />
                   Import JSON
                 </button>
                 <input
@@ -1197,7 +2156,7 @@ export const SpriteStudioPage: React.FC = () => {
                   fontWeight: 600,
                 }}
               >
-                <ResetIcon size={14} />
+                <ArrowCounterClockwiseIcon size={14} />
                 Reset to Studio Defaults
               </button>
             </div>
@@ -1287,7 +2246,7 @@ export const SpriteStudioPage: React.FC = () => {
                 }}
                 title="Switch to numbered anchor list that extends indefinitely with horizontal overflow scrolling"
               >
-                <GridIcon size={14} weight="bold" />
+                <GridFourIcon size={14} weight="bold" />
                 Numbered List ({anchorMode === 'NUMBERED' ? `${slotOrder.length} Slots` : 'Extensible'})
               </button>
             </div>
@@ -1419,7 +2378,7 @@ export const SpriteStudioPage: React.FC = () => {
                       }}
                       title={`Remove slot ${dirKey}`}
                     >
-                      <CloseIcon size={12} />
+                      <XIcon size={12} />
                     </button>
                   )}
                 </div>
@@ -1440,7 +2399,7 @@ export const SpriteStudioPage: React.FC = () => {
                   title={`Upload image for ${slot.label}`}
                 >
                   {isLoadingImage && isSelected ? (
-                    <SyncIcon size={16} color="#0088ff" className="spin-animation" />
+                    <ArrowsClockwiseIcon size={16} color="#0088ff" className="spin-animation" />
                   ) : slot.downscaledCanvas ? (
                     <img
                       src={slot.downscaledCanvas.toDataURL()}
@@ -1617,7 +2576,7 @@ export const SpriteStudioPage: React.FC = () => {
                   </div>
                   <div style={{ fontSize: '0.68rem', color: '#777799', marginTop: 2 }}>
                     {activeSlot.sourceImage
-                      ? `${activeSlot.sourceImage.width} × ${activeSlot.sourceImage.height} px`
+                      ? `${activeSlot.sourceImage.naturalWidth || activeSlot.sourceImage.width} × ${activeSlot.sourceImage.naturalHeight || activeSlot.sourceImage.height} px`
                       : ''}
                   </div>
                   <button
@@ -1664,7 +2623,7 @@ export const SpriteStudioPage: React.FC = () => {
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(255,60,60,0.15)')}
                   title="Remove this image"
                 >
-                  <CloseIcon size={12} weight="bold" />
+                  <XIcon size={12} weight="bold" />
                 </button>
               </div>
             ) : (
@@ -1687,290 +2646,45 @@ export const SpriteStudioPage: React.FC = () => {
                   fontSize: '0.85rem',
                 }}
               >
-                <UploadIcon size={16} color="#0088ff" />
+                <UploadSimpleIcon size={16} color="#0088ff" />
                 Upload Image
               </button>
             )}
           </div>
-          <div
-            style={{
-              background: '#161622',
-              borderRadius: '10px',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              padding: '1.25rem',
+          <StudioAlignmentControls
+            assetCategory={assetCategory}
+            phenomenonShape={phenomenonShape}
+            normConfig={normConfig}
+            setNormConfig={setNormConfig}
+            activeSlotLabel={activeSlot.label}
+            activeDirection={activeDirection}
+            isEvenPaddingLocked={isEvenPaddingLocked}
+            onToggleEvenPadding={() => {
+              if (isEvenPaddingLocked) {
+                setIsEvenPaddingLocked(false);
+              } else {
+                const evenMargin = Math.round((100 - normConfig.targetHeightPercent) / 2);
+                setNormConfig({ bottomBaselinePercent: evenMargin });
+                setIsEvenPaddingLocked(true);
+              }
             }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <SlidersIcon size={18} color="#e2b714" />
-                <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#ffffff' }}>2. Scale, Padding & Jump Headroom</span>
-              </div>
-              <SplitButton
-                size="sm"
-                primaryLabel="Apply to All"
-                primaryIcon={<SyncIcon size={12} />}
-                onPrimaryClick={handleApplyToAll}
-                primaryTitle="Broadcast this frame's scale, padding, and chroma settings to all frames"
-                accentColor="rgba(0, 136, 255, 0.65)"
-                options={[
-                  {
-                    key: 'all-settings',
-                    label: 'Apply All Settings',
-                    icon: <SyncIcon size={12} />,
-                    description: 'Broadcast every parameter to all slots',
-                    onClick: handleApplyToAll,
-                  },
-                  {
-                    key: 'last-change',
-                    label: 'Apply Last Change',
-                    icon: <CheckIcon size={12} />,
-                    description: `Only the last-changed parameter`,
-                    onClick: handleApplyLastChange,
-                  },
-                ]}
-              />
-            </div>
-
-            {/* Frame specific banner */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: '0.8rem',
-              padding: '0.35rem 0.6rem',
-              background: '#0d0d16',
-              borderRadius: 4,
-              border: '1px solid rgba(255, 255, 255, 0.06)',
-            }}>
-              <span style={{ fontSize: '0.75rem', color: '#888' }}>
-                Target Frame:
-              </span>
-              <span style={{ fontSize: '0.78rem', color: '#00ff88', fontWeight: 700 }}>
-                {activeSlot.label} ({activeDirection})
-              </span>
-            </div>
-
-            {/* Auto-Detect Crouch/Bend Scale Control */}
-            <div style={{
-              marginBottom: '1rem',
-              padding: '0.65rem 0.8rem',
-              background: 'rgba(0, 136, 255, 0.06)',
-              borderRadius: 6,
-              border: '1px solid rgba(0, 136, 255, 0.2)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.35rem'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, color: '#e2e8f0' }}>
-                  <input
-                    type="checkbox"
-                    checked={autoCrouchScale}
-                    onChange={(e) => setAutoCrouchScale(e.target.checked)}
-                    style={{ cursor: 'pointer', accentColor: '#0088ff' }}
-                  />
-                  Auto-Detect Crouch/Bend Scale
-                </label>
-                {calculatedReferenceHeight && (
-                  <span style={{ fontSize: '0.7rem', color: '#00ff88', fontFamily: 'monospace' }}>
-                    Ref: {calculatedReferenceHeight}px
-                  </span>
-                )}
-              </div>
-              <p style={{ margin: 0, fontSize: '0.7rem', color: '#94a3b8', lineHeight: 1.3 }}>
-                Averages imported heights to detect bent/crouched frames and scales them proportionally without stretching.
-              </p>
-              {autoCrouchScale && calculatedReferenceHeight && activeSlot.rawBounds && (activeSlot.rawBounds.height / calculatedReferenceHeight < 0.88) && (
-                <div style={{
-                  marginTop: 2,
-                  padding: '3px 6px',
-                  background: 'rgba(234, 179, 8, 0.15)',
-                  border: '1px solid rgba(234, 179, 8, 0.4)',
-                  borderRadius: 4,
-                  fontSize: '0.7rem',
-                  color: '#facc15',
-                  fontWeight: 600
-                }}>
-                  🤸 Crouch/Bent Pose: {Math.round((activeSlot.rawBounds.height / calculatedReferenceHeight) * 100)}% of standing height (scale preserved)
-                </div>
-              )}
-            </div>
-
-            <div style={{ marginBottom: '0.9rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: '0.3rem' }}>
-                <span style={{ color: '#aaa' }}>Character Target Height:</span>
-                <span style={{ fontFamily: 'monospace', color: '#e2b714', fontWeight: 700 }}>
-                  {calculatedHeight} px / {toGamePx(calculatedHeight)} game px
-                </span>
-              </div>
-              <input
-                type="range"
-                min={50}
-                max={92}
-                value={normConfig.targetHeightPercent}
-                onChange={(e) => setNormConfig({ targetHeightPercent: Number(e.target.value) })}
-                style={{ width: '100%', cursor: 'pointer' }}
-              />
-            </div>
-
-            <div style={{ marginBottom: '1.2rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem', marginBottom: '0.3rem' }}>
-                <span style={{ color: '#aaa' }}>Bottom Ground Margin:</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <span style={{ fontFamily: 'monospace', color: '#e2b714', fontWeight: 700 }}>
-                    {calculatedBottomMargin} px / {toGamePx(calculatedBottomMargin)} game px
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isEvenPaddingLocked) {
-                        // Unlock: release the slider for manual editing
-                        setIsEvenPaddingLocked(false);
-                      } else {
-                        // Lock: snap to even value and freeze the slider
-                        const evenMargin = Math.round((100 - normConfig.targetHeightPercent) / 2);
-                        setNormConfig({ bottomBaselinePercent: evenMargin });
-                        setIsEvenPaddingLocked(true);
-                      }
-                    }}
-                    style={{
-                      padding: '1px 6px',
-                      fontSize: '0.7rem',
-                      borderRadius: '3px',
-                      background: isEvenPaddingLocked ? '#00ff88' : '#242436',
-                      border: `1px solid ${isEvenPaddingLocked ? '#00ff88' : 'rgba(255, 255, 255, 0.2)'}`,
-                      color: isEvenPaddingLocked ? '#000' : '#00ff88',
-                      cursor: 'pointer',
-                      fontWeight: 700,
-                    }}
-                    title={isEvenPaddingLocked ? 'Click to unlock and adjust manually' : 'Lock to equal empty space on top and bottom'}
-                  >
-                    {isEvenPaddingLocked ? '⇅ Even (locked)' : 'Even Padding'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEvenPaddingLocked(false);
-                      setNormConfig({ bottomBaselinePercent: 8 });
-                    }}
-                    style={{
-                      padding: '1px 6px',
-                      fontSize: '0.7rem',
-                      borderRadius: '3px',
-                      background: !isEvenPaddingLocked && normConfig.bottomBaselinePercent === 8 ? '#e2b714' : '#242436',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
-                      color: !isEvenPaddingLocked && normConfig.bottomBaselinePercent === 8 ? '#000' : '#aaa',
-                      cursor: 'pointer',
-                      fontWeight: 700,
-                    }}
-                    title="Grounded foot baseline with jump headroom (8%)"
-                  >
-                    Grounded (8%)
-                  </button>
-                </div>
-              </div>
-              <input
-                type="range"
-                min={2}
-                max={35}
-                disabled={isEvenPaddingLocked}
-                value={normConfig.bottomBaselinePercent}
-                onChange={(e) => setNormConfig({ bottomBaselinePercent: Number(e.target.value) })}
-                style={{
-                  width: '100%',
-                  cursor: isEvenPaddingLocked ? 'not-allowed' : 'pointer',
-                  accentColor: isEvenPaddingLocked ? '#444466' : '#e2b714',
-                  opacity: isEvenPaddingLocked ? 0.38 : 1,
-                  transition: 'opacity 0.2s ease',
-                }}
-              />
-            </div>
-
-            {/* Horizontal Centering Slider (defaults to center 50%) */}
-            <div style={{ marginBottom: '1.2rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem', marginBottom: '0.3rem' }}>
-                <span style={{ color: '#aaa' }}>Horizontal Centering:</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <span
-                    style={{
-                      fontFamily: 'monospace',
-                      color: normConfig.horizontalCenterPercent === 50 ? '#00ff88' : '#e2b714',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {normConfig.horizontalCenterPercent === 50
-                      ? '50% (Center)'
-                      : normConfig.horizontalCenterPercent < 50
-                        ? `${normConfig.horizontalCenterPercent}% (Left)`
-                        : `${normConfig.horizontalCenterPercent}% (Right)`}
-                  </span>
-                  {normConfig.horizontalCenterPercent !== 50 && (
-                    <button
-                      type="button"
-                      onClick={() => setNormConfig({ horizontalCenterPercent: 50 })}
-                      style={{
-                        padding: '1px 6px',
-                        fontSize: '0.7rem',
-                        borderRadius: '3px',
-                        background: '#242436',
-                        border: '1px solid rgba(255, 255, 255, 0.2)',
-                        color: '#00ff88',
-                        cursor: 'pointer',
-                        fontWeight: 700,
-                      }}
-                      title="Reset to 50% Center"
-                    >
-                      Reset
-                    </button>
-                  )}
-                </div>
-              </div>
-              <input
-                type="range"
-                min={20}
-                max={80}
-                value={normConfig.horizontalCenterPercent}
-                onChange={(e) => setNormConfig({ horizontalCenterPercent: Number(e.target.value) })}
-                style={{ width: '100%', cursor: 'pointer', accentColor: '#00ff88' }}
-              />
-            </div>
-
-            {/* Live Metrics Box */}
-            {/* Normalization & Padding Controls */}
-
-
-            <div
-              style={{
-                background: '#0d0d16',
-                borderRadius: '6px',
-                padding: '0.75rem',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                fontSize: '0.8rem',
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '0.5rem',
-              }}
-            >
-              <div>
-                <span style={{ color: '#888' }}>Jump Headroom:</span>
-                <div style={{ color: '#00ff88', fontWeight: 700, fontSize: '0.82rem', fontFamily: 'monospace' }}>
-                  {calculatedHeadroom} px / {toGamePx(calculatedHeadroom)} game px
-                </div>
-              </div>
-              <div>
-                <span style={{ color: '#888' }}>Ground Baseline:</span>
-                <div style={{ color: '#ffcc00', fontWeight: 700, fontSize: '0.82rem', fontFamily: 'monospace' }}>
-                  Y = {calculatedBaseline} px / {toGamePx(calculatedBaseline)} game px
-                </div>
-              </div>
-              <div style={{ gridColumn: 'span 2', borderTop: '1px solid rgba(255, 255, 255, 0.06)', paddingTop: '0.4rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#888' }}>Canvas / Game Size:</span>
-                <span style={{ color: '#0088ff', fontWeight: 700, fontSize: '0.82rem', fontFamily: 'monospace' }}>
-                  {normConfig.targetCanvasSize} px / {normConfig.outputLogicalSize} game px
-                </span>
-              </div>
-            </div>
-          </div>
+            onUnlockBaseline={(pct) => {
+              setIsEvenPaddingLocked(false);
+              setNormConfig({ bottomBaselinePercent: pct });
+            }}
+            autoCrouchScale={autoCrouchScale}
+            onAutoCrouchScaleChange={setAutoCrouchScale}
+            calculatedReferenceHeight={calculatedReferenceHeight}
+            activeRawBounds={activeSlot.rawBounds}
+            calculatedHeight={calculatedHeight}
+            calculatedBaseline={calculatedBaseline}
+            calculatedHeadroom={calculatedHeadroom}
+            calculatedBottomMargin={calculatedBottomMargin}
+            toGamePx={toGamePx}
+            onApplyAll={handleApplyToAll}
+            onApplyLastChange={handleApplyLastChange}
+            lastChangedLabel={lastChangedParamRef.current ?? 'none'}
+          />
           {/* Chroma Key Controls */}
           <div
             style={{
@@ -1993,13 +2707,19 @@ export const SpriteStudioPage: React.FC = () => {
                 <input
                   type="color"
                   value={chromaHex}
-                  onChange={(e) => setChromaHex(e.target.value)}
+                  onChange={(e) => {
+                    setChromaHex(e.target.value);
+                    if (tolerance === 0) setTolerance(45);
+                  }}
                   style={{ width: 42, height: 34, border: 'none', borderRadius: 4, cursor: 'pointer', background: 'transparent' }}
                 />
                 <input
                   type="text"
                   value={chromaHex}
-                  onChange={(e) => setChromaHex(e.target.value)}
+                  onChange={(e) => {
+                    setChromaHex(e.target.value);
+                    if (tolerance === 0) setTolerance(45);
+                  }}
                   style={{
                     background: '#0e0e18',
                     border: '1px solid rgba(255, 255, 255, 0.2)',
@@ -2014,7 +2734,10 @@ export const SpriteStudioPage: React.FC = () => {
                 {['#FF00FF', '#00FF00', '#000000', '#FFFFFF'].map((swatch) => (
                   <button
                     key={swatch}
-                    onClick={() => setChromaHex(swatch)}
+                    onClick={() => {
+                      setChromaHex(swatch);
+                      if (tolerance === 0) setTolerance(45);
+                    }}
                     style={{
                       width: 24,
                       height: 24,
@@ -2032,11 +2755,13 @@ export const SpriteStudioPage: React.FC = () => {
             <div style={{ marginBottom: '0.9rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: '0.3rem' }}>
                 <span style={{ color: '#aaa' }}>Color Distance Tolerance:</span>
-                <span style={{ fontFamily: 'monospace', color: '#00ff88' }}>{tolerance}</span>
+                <span style={{ fontFamily: 'monospace', color: '#00ff88' }}>
+                  {tolerance === 0 ? '0 (Bypass / Keep Alpha)' : tolerance}
+                </span>
               </div>
               <input
                 type="range"
-                min={5}
+                min={0}
                 max={240}
                 value={tolerance}
                 onChange={(e) => setTolerance(Number(e.target.value))}
@@ -2130,58 +2855,21 @@ export const SpriteStudioPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Downscaler Settings */}
-          <div
-            style={{
-              background: '#161622',
-              borderRadius: '10px',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              padding: '1.25rem',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
-              <GridIcon size={18} color="#00ff88" />
-              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#ffffff' }}>3. 4× Pixel-Art Downscaling</span>
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.6rem' }}>
-              <button
-                onClick={() => setNormConfig({ outputLogicalSize: 256 })}
-                style={{
-                  flex: 1,
-                  padding: '0.55rem',
-                  borderRadius: '6px',
-                  background: normConfig.outputLogicalSize === 256 ? '#0088ff' : '#0d0d16',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  color: '#fff',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                }}
-              >
-                256 × 256
-              </button>
-              <button
-                onClick={() => setNormConfig({ outputLogicalSize: 128 })}
-                style={{
-                  flex: 1,
-                  padding: '0.55rem',
-                  borderRadius: '6px',
-                  background: normConfig.outputLogicalSize === 128 ? '#0088ff' : '#0d0d16',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  color: '#fff',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                }}
-              >
-                128 × 128
-              </button>
-            </div>
-            <p style={{ margin: '0.6rem 0 0 0', fontSize: '0.75rem', color: '#888' }}>
-              Resampled using <strong>Nearest-Neighbor algorithm</strong> with zero smoothing, preserving 100% sharp pixel blocks.
-            </p>
-          </div>
+          {/* Transform, Eyedropper & Output Size Controls */}
+          <StudioTransformAndPixelBar
+            transform={activeSlot.transform ?? { flipX: false, flipY: false, rotateDeg: 0 }}
+            onTransformChange={handleTransformChange}
+            onResetTransform={handleResetTransform}
+            isEyedropperActive={isEyedropperActive}
+            onToggleEyedropper={handleToggleEyedropper}
+            chromaHex={chromaHex}
+            outputLogicalSize={normConfig.outputLogicalSize}
+            onOutputSizeChange={(size) => setNormConfig({ outputLogicalSize: size })}
+            hardAlphaSnap={normConfig.hardAlphaSnap ?? false}
+            onHardAlphaSnapChange={(enabled) => setNormConfig({ hardAlphaSnap: enabled })}
+            alphaSnapThreshold={normConfig.alphaSnapThreshold ?? 128}
+            onAlphaSnapThresholdChange={(thresh) => setNormConfig({ alphaSnapThreshold: thresh })}
+          />
         </div>
 
         {/* Right Column: Preview & Output */}
@@ -2202,8 +2890,8 @@ export const SpriteStudioPage: React.FC = () => {
             <div style={{ display: 'flex', gap: '0.4rem' }}>
               {[
                 { id: 'NORMALIZED_1024', label: '1024 Anchor' },
-                { id: 'DOWNSCALED_256', label: '256 Sprite' },
-                { id: 'PLAYER', label: 'Player Preview' },
+                { id: 'DOWNSCALED_256', label: `${normConfig.outputLogicalSize} Sprite` },
+                { id: 'PLAYER', label: 'Anim Preview' },
                 { id: 'RAW', label: 'Raw Input' },
               ].map((tab) => (
                 <button
@@ -2307,13 +2995,13 @@ export const SpriteStudioPage: React.FC = () => {
                     boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
                   }}
                 >
-                  <SyncIcon size={38} color="#0088ff" className="spin-animation" />
+                  <ArrowsClockwiseIcon size={38} color="#0088ff" className="spin-animation" />
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ fontWeight: 700, fontSize: '1rem', color: '#fff', marginBottom: 4 }}>
                       Processing Anchor Sprite...
                     </div>
                     <div style={{ fontSize: '0.8rem', color: '#8888aa' }}>
-                      Removing chroma background, isolating character & generating 4× downscale
+                      Removing chroma background, isolating sprite &amp; generating downscale
                     </div>
                   </div>
                 </div>
@@ -2358,7 +3046,7 @@ export const SpriteStudioPage: React.FC = () => {
                       justifyContent: 'center',
                     }}
                   >
-                    <UploadIcon size={26} color="#00ff88" />
+                    <UploadSimpleIcon size={26} color="#00ff88" />
                   </div>
 
                   <div style={{ textAlign: 'center' }}>
@@ -2366,7 +3054,7 @@ export const SpriteStudioPage: React.FC = () => {
                       Add Image for {activeSlot.label}
                     </div>
                     <div style={{ fontSize: '0.82rem', color: '#aaa', maxWidth: 300, lineHeight: 1.4 }}>
-                      Drop a 1024×1024 character anchor image here or click below to import
+                      Drop a 1024×1024 sprite anchor image here or click below to import
                     </div>
                   </div>
 
@@ -2400,6 +3088,7 @@ export const SpriteStudioPage: React.FC = () => {
               ) : (
                 <canvas
                   ref={mainPreviewCanvasRef}
+                  onClick={handleMainCanvasClick}
                   style={{
                     maxWidth: '100%',
                     maxHeight: 390,
@@ -2409,11 +3098,12 @@ export const SpriteStudioPage: React.FC = () => {
                     transform: `scale(${zoomLevel})`,
                     transformOrigin: 'center center',
                     transition: 'transform 0.1s ease',
+                    cursor: isEyedropperActive ? 'crosshair' : 'default',
                   }}
                 />
               )}
 
-              {/* Interactive Directional Compass Overlay (Only in Player mode) */}
+              {/* Interactive Animation FPS & Directional Compass Overlay (Only in Player/Anim Preview mode) */}
               {viewMode === 'PLAYER' && (
                 <div
                   style={{
@@ -2428,38 +3118,81 @@ export const SpriteStudioPage: React.FC = () => {
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: '0.4rem',
+                    gap: '0.5rem',
+                    minWidth: 165,
                   }}
                 >
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#aaa', marginBottom: 2 }}>
-                    TEST ROTATION
+                  <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#aaa' }}>
+                      {anchorMode === 'COMPASS' ? 'TEST ROTATION' : 'LOOP PLAYBACK'}
+                    </span>
+                    <span style={{ fontSize: '0.72rem', fontFamily: 'monospace', color: '#00ff88', fontWeight: 700 }}>
+                      {previewFps} FPS
+                    </span>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 32px)', gap: 4 }}>
-                    <button onClick={() => setActiveDirection('NW')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'NW' ? '#0088ff' : '#222' }}>NW</button>
-                    <button onClick={() => setActiveDirection('N')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'N' ? '#0088ff' : '#222' }}>N</button>
-                    <button onClick={() => setActiveDirection('NE')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'NE' ? '#0088ff' : '#222' }}>NE</button>
-                    <button onClick={() => setActiveDirection('W')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'W' ? '#0088ff' : '#222' }}>W</button>
+
+                  <input
+                    type="range"
+                    min={2}
+                    max={30}
+                    step={1}
+                    value={previewFps}
+                    onChange={(e) => setPreviewFps(Number(e.target.value))}
+                    style={{ width: '100%', cursor: 'pointer', accentColor: '#00ff88' }}
+                    title={`Playback rate: ${previewFps} FPS`}
+                  />
+
+                  {anchorMode === 'COMPASS' ? (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 32px)', gap: 4 }}>
+                      <button onClick={() => setActiveDirection('NW')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'NW' ? '#0088ff' : '#222' }}>NW</button>
+                      <button onClick={() => setActiveDirection('N')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'N' ? '#0088ff' : '#222' }}>N</button>
+                      <button onClick={() => setActiveDirection('NE')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'NE' ? '#0088ff' : '#222' }}>NE</button>
+                      <button onClick={() => setActiveDirection('W')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'W' ? '#0088ff' : '#222' }}>W</button>
+                      <button
+                        onClick={() => setIsPlayingRotation(!isPlayingRotation)}
+                        style={{
+                          height: 32,
+                          cursor: 'pointer',
+                          background: isPlayingRotation ? '#00ff88' : '#e2b714',
+                          color: '#000',
+                          fontWeight: 800,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                        title="Auto Play / Spin"
+                      >
+                        {isPlayingRotation ? <PauseIcon size={16} weight="bold" /> : <PlayIcon size={16} weight="bold" />}
+                      </button>
+                      <button onClick={() => setActiveDirection('E')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'E' ? '#0088ff' : '#222' }}>E</button>
+                      <button onClick={() => setActiveDirection('SW')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'SW' ? '#0088ff' : '#222' }}>SW</button>
+                      <button onClick={() => setActiveDirection('S')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'S' ? '#0088ff' : '#222' }}>S</button>
+                      <button onClick={() => setActiveDirection('SE')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'SE' ? '#0088ff' : '#222' }}>SE</button>
+                    </div>
+                  ) : (
                     <button
+                      type="button"
                       onClick={() => setIsPlayingRotation(!isPlayingRotation)}
                       style={{
-                        height: 32,
+                        width: '100%',
+                        padding: '0.4rem 0.75rem',
                         cursor: 'pointer',
                         background: isPlayingRotation ? '#00ff88' : '#e2b714',
                         color: '#000',
+                        border: 'none',
+                        borderRadius: 6,
                         fontWeight: 800,
+                        fontSize: '0.78rem',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        gap: 6,
                       }}
-                      title="Auto Spin"
                     >
-                      {isPlayingRotation ? <PauseIcon size={16} weight="bold" /> : <PlayIcon size={16} weight="bold" />}
+                      {isPlayingRotation ? <PauseIcon size={15} weight="bold" /> : <PlayIcon size={15} weight="bold" />}
+                      {isPlayingRotation ? 'Pause Loop' : 'Play Loop'}
                     </button>
-                    <button onClick={() => setActiveDirection('E')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'E' ? '#0088ff' : '#222' }}>E</button>
-                    <button onClick={() => setActiveDirection('SW')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'SW' ? '#0088ff' : '#222' }}>SW</button>
-                    <button onClick={() => setActiveDirection('S')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'S' ? '#0088ff' : '#222' }}>S</button>
-                    <button onClick={() => setActiveDirection('SE')} style={{ height: 32, cursor: 'pointer', background: activeDirection === 'SE' ? '#0088ff' : '#222' }}>SE</button>
-                  </div>
+                  )}
                 </div>
               )}
             </div>{/* end Canvas Viewport */}
@@ -2692,105 +3425,48 @@ export const SpriteStudioPage: React.FC = () => {
           </div>
 
           {/* Export Action Bar */}
-          <div
-            style={{
-              background: '#161622',
-              borderRadius: '10px',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              padding: '0.9rem 1.25rem',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '1rem',
-            }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>Game Ready Exports</div>
-              <div style={{ fontSize: '0.75rem', color: '#8888aa', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Download individual PNGs or compiled sprite sheet
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0 }}>
-              <button
-                onClick={handleDownloadActive1024}
-                disabled={!activeSlot.normalizedCanvas}
-                className="admin-btn admin-btn-secondary"
-                style={{
-                  padding: '0.5rem 0.85rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  fontSize: '0.82rem',
-                  cursor: activeSlot.normalizedCanvas ? 'pointer' : 'not-allowed',
-                  opacity: activeSlot.normalizedCanvas ? 1 : 0.5,
-                  background: '#242436',
-                  color: '#fff',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  borderRadius: 6,
-                  fontWeight: 600,
-                }}
-                title={`Download 1024 Anchor PNG (${activeDirection})`}
-              >
-                <DownloadIcon size={16} />
-                1024 Anchor
-              </button>
-
-              <button
-                onClick={handleDownloadActive256}
-                disabled={!activeSlot.downscaledCanvas}
-                className="admin-btn admin-btn-secondary"
-                style={{
-                  padding: '0.5rem 0.85rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  fontSize: '0.82rem',
-                  cursor: activeSlot.downscaledCanvas ? 'pointer' : 'not-allowed',
-                  opacity: activeSlot.downscaledCanvas ? 1 : 0.5,
-                  background: '#242436',
-                  color: '#fff',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  borderRadius: 6,
-                  fontWeight: 600,
-                }}
-                title={`Download 256 In-Game Sprite PNG (${activeDirection})`}
-              >
-                <DownloadIcon size={16} />
-                256 Sprite
-              </button>
-
-              <button
-                onClick={handleDownloadSpriteSheet}
-                className="admin-btn admin-btn-primary"
-                style={{
-                  padding: '0.5rem 1rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  fontSize: '0.82rem',
-                  cursor: 'pointer',
-                  background: '#00ff88',
-                  color: '#000',
-                  fontWeight: 700,
-                  border: 'none',
-                  borderRadius: 6,
-                }}
-                title="Export compiled Phaser 3 sprite sheet PNG & config JSON"
-              >
-                <DownloadIcon size={16} weight="bold" />
-                Export Sheet
-              </button>
-            </div>
-          </div>
+          <StudioExportPanel
+            assetCategory={assetCategory}
+            assetNamePrefix={assetNamePrefix}
+            sheetExportLayout={sheetExportLayout}
+            onLayoutChange={setSheetExportLayout}
+            exportGridCols={exportGridCols}
+            onGridColsChange={setExportGridCols}
+            activeDirection={activeDirection}
+            outputLogicalSize={normConfig.outputLogicalSize}
+            hasActiveNormalized={!!activeSlot.normalizedCanvas}
+            hasActiveDownscaled={!!activeSlot.downscaledCanvas}
+            loadedCount={loadedDirections.length}
+            onDownloadActive1024={handleDownloadActive1024}
+            onDownloadActiveLogical={handleDownloadActiveLogical}
+            onBatchExportIndividual={handleBatchExportIndividual}
+            onDownloadSpriteSheet={handleDownloadSpriteSheet}
+          />
         </div>
       </div>
 
       {/* Sprite Sheet Splitter & Importer Modal */}
       <SpriteSheetImportModal
         isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-        onImport={(results) => importFramesIntoSlots(results, 'Sprite Sheet Slicer')}
+        onClose={() => {
+          setIsImportModalOpen(false);
+          setSlicerInitialSheet(null);
+        }}
+        onImport={(results) => {
+          void importFramesIntoSlots(results, 'Sprite Sheet Slicer');
+        }}
+        initialSheet={slicerInitialSheet}
+      />
+
+      {/* Saved Project Assets Browser (manifest.json + file watcher) */}
+      <StudioSavedAssetsModal
+        isOpen={isSavedAssetsOpen}
+        onClose={() => setIsSavedAssetsOpen(false)}
+        onLoadIntoStudio={handleLoadSavedAssetIntoStudio}
+        onOpenInSlicer={(url, name) => {
+          setSlicerInitialSheet({ url, name });
+          setIsImportModalOpen(true);
+        }}
       />
     </div>
   );

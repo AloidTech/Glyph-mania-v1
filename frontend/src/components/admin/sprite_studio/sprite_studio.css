@@ -1,0 +1,303 @@
+/* ============================================================================
+   SPRITE STUDIO — DARK TECHNICAL WORKSTATION COMPONENTS
+   Solid dark surfaces with crisp 1px borders and zero CSS gradients.
+   ============================================================================ */
+
+.studio-panel {
+  background: #161622;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 1.1rem;
+  color: #f0f0ff;
+}
+
+.studio-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.studio-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #ffffff;
+}
+
+.studio-well {
+  background: #0d0d16;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.65rem 0.8rem;
+}
+
+.studio-category-bar {
+  background: #161622;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0.9rem 1.15rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.studio-category-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.studio-pill-group {
+  display: inline-flex;
+  background: #0e0e18;
+  border-radius: 7px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.studio-pill-btn {
+  padding: 0.42rem 0.8rem;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.studio-pill-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.studio-pill-btn.active-blue {
+  background: #0088ff;
+  color: #ffffff;
+}
+
+.studio-pill-btn.active-amber {
+  background: #e2b714;
+  color: #000000;
+}
+
+.studio-pill-btn.active-green {
+  background: #00ff88;
+  color: #000000;
+}
+
+.studio-pill-btn.active-purple {
+  background: #8855ff;
+  color: #ffffff;
+}
+
+.studio-input {
+  background: #0e0e18;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 5px;
+  color: #ffffff;
+  padding: 0.36rem 0.6rem;
+  font-size: 0.8rem;
+  font-family: monospace;
+}
+
+.studio-input:focus {
+  outline: none;
+  border-color: #0088ff;
+}
+
+.studio-path-badge {
+  font-family: monospace;
+  font-size: 0.72rem;
+  color: #00ff88;
+  background: rgba(0, 255, 136, 0.09);
+  border: 1px solid rgba(0, 255, 136, 0.28);
+  padding: 0.28rem 0.6rem;
+  border-radius: 5px;
+  font-weight: 600;
+}
+
+.studio-mini-btn {
+  padding: 0.35rem 0.6rem;
+  border-radius: 5px;
+  background: #242436;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.studio-mini-btn:hover {
+  background: #2e2e46;
+}
+
+.studio-mini-btn.active {
+  background: #0088ff;
+  border-color: #0088ff;
+  color: #ffffff;
+}
+
+.studio-mini-btn.active-green {
+  background: #00ff88;
+  border-color: #00ff88;
+  color: #000000;
+  font-weight: 700;
+}
+
+.studio-slider-row {
+  margin-bottom: 0.85rem;
+}
+
+.studio-slider-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  margin-bottom: 0.3rem;
+}
+
+.studio-slider-label {
+  color: #cbd5e1;
+}
+
+.studio-slider-value {
+  font-family: monospace;
+  color: #e2b714;
+  font-weight: 700;
+}
+
+/* ============================================================================
+   SAVED ASSETS BROWSER MODAL & UNDO / REDO CONTROLS
+   ============================================================================ */
+
+.studio-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 10, 18, 0.85);
+  z-index: 2050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.studio-saved-modal {
+  background: #141721;
+  border: 1px solid rgba(0, 136, 255, 0.4);
+  border-radius: 12px;
+  width: 1120px;
+  max-width: 96vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  color: #f0f0ff;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+}
+
+.studio-saved-modal-header {
+  padding: 1rem 1.25rem;
+  background: #0f1118;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.studio-saved-toolbar {
+  padding: 0.85rem 1.25rem;
+  background: #10131c;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.studio-saved-grid {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.15rem 1.25rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 0.9rem;
+}
+
+.studio-asset-card {
+  background: #1a1e2e;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 9px;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  transition: border-color 0.15s ease;
+}
+
+.studio-asset-card:hover {
+  border-color: rgba(0, 136, 255, 0.55);
+}
+
+.studio-asset-thumb-box {
+  height: 110px;
+  border-radius: 6px;
+  background-color: #0e1019;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0.35rem;
+  position: relative;
+}
+
+.studio-asset-thumb-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.studio-history-btn {
+  padding: 0.5rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #1c1f2e;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.studio-history-btn:hover:not(:disabled) {
+  background: #282d44;
+  border-color: rgba(0, 136, 255, 0.55);
+  color: #ffffff;
+}
+
+.studio-history-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}

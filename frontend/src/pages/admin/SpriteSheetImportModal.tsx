@@ -1,16 +1,17 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
-  X as CloseIcon,
-  UploadSimple as UploadIcon,
-  SquaresFour as GridIcon,
-  Check as CheckIcon,
-  CaretLeft as PrevIcon,
-  CaretRight as NextIcon,
-  Trash as TrashIcon,
-  Plus as PlusIcon,
-  Minus as MinusIcon,
-  ArrowCounterClockwise as ResetIcon,
+  XIcon,
+  UploadSimpleIcon,
+  SquaresFourIcon,
+  CheckIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  TrashIcon,
+  PlusIcon,
+  MinusIcon,
+  ArrowCounterClockwiseIcon,
 } from '@phosphor-icons/react';
+import { CHARACTER_SPRITES } from '../../lib/sprites/assetPaths';
 import {
   detectSpriteSheetFrames,
   buildUniformGrid,
@@ -27,6 +28,7 @@ interface SpriteSheetImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImport: (frames: SlicedFrameResult[]) => void;
+  initialSheet?: { url: string; name: string } | null;
 }
 
 // Custom SVG Icons matching user's Tile Alignment specifications
@@ -60,6 +62,7 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
   isOpen,
   onClose,
   onImport,
+  initialSheet = null,
 }) => {
   const [sheetImage, setSheetImage] = useState<HTMLImageElement | null>(null);
   const [sheetFileName, setSheetFileName] = useState<string>('');
@@ -370,6 +373,12 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
     img.src = url;
   };
 
+  useEffect(() => {
+    if (isOpen && initialSheet?.url) {
+      loadSampleImage(`${initialSheet.url}?t=${Date.now()}`, initialSheet.name);
+    }
+  }, [isOpen, initialSheet]);
+
   if (!isOpen) return null;
 
   return (
@@ -415,7 +424,7 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <GridIcon size={24} color="#0088ff" weight="bold" />
+            <SquaresFourIcon size={24} color="#0088ff" weight="bold" />
             <div>
               <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, letterSpacing: '-0.01em' }}>
                 Import Sprite Sheet: Split & Anchor Slicer
@@ -437,7 +446,7 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
               borderRadius: 4,
             }}
           >
-            <CloseIcon size={20} />
+            <XIcon size={20} />
           </button>
         </div>
 
@@ -887,7 +896,7 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
                   transition: 'all 0.2s ease',
                 }}
               >
-                <UploadIcon size={46} color="#0088ff" />
+                <UploadSimpleIcon size={46} color="#0088ff" />
                 <div>
                   <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#fff', marginBottom: 4 }}>
                     Click or Drag & Drop Sprite Sheet Image Here
@@ -909,7 +918,7 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.8rem', flexWrap: 'wrap', padding: '0.5rem', background: '#0a0c12', borderRadius: 8, border: '1px solid #1c2233' }}>
                 <span style={{ fontSize: '0.78rem', color: '#888' }}>Or test with sample sheets:</span>
                 <button
-                  onClick={() => loadSampleImage('/sprites/alex_walking_spritesheet.png', 'alex_walking_spritesheet.png')}
+                  onClick={() => loadSampleImage(CHARACTER_SPRITES.ALEX.WALK_V1, 'alex_walking_spritesheet.png')}
                   style={{
                     background: '#1a2238',
                     border: '1px solid rgba(0, 136, 255, 0.3)',
@@ -924,7 +933,7 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
                   Alex Walk Cycle (5888×256 • 23 Frames)
                 </button>
                 <button
-                  onClick={() => loadSampleImage('/idle/alex_directional_spritesheet.png', 'alex_directional_spritesheet.png')}
+                  onClick={() => loadSampleImage(CHARACTER_SPRITES.ALEX.DIRECTIONAL_IDLE, 'alex_directional_spritesheet.png')}
                   style={{
                     background: '#1a2238',
                     border: '1px solid rgba(0, 136, 255, 0.3)',
@@ -1136,14 +1145,14 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
                             onClick={() => setSelectedFrameIndex((i) => Math.max(0, i - 1))}
                             style={{ padding: '2px 6px', background: '#202538', border: '1px solid #444', color: '#fff', borderRadius: 3, cursor: selectedFrameIndex === 0 ? 'not-allowed' : 'pointer' }}
                           >
-                            <PrevIcon size={12} />
+                            <CaretLeftIcon size={12} />
                           </button>
                           <button
                             disabled={selectedFrameIndex === detectedFrames.length - 1}
                             onClick={() => setSelectedFrameIndex((i) => Math.min(detectedFrames.length - 1, i + 1))}
                             style={{ padding: '2px 6px', background: '#202538', border: '1px solid #444', color: '#fff', borderRadius: 3, cursor: selectedFrameIndex === detectedFrames.length - 1 ? 'not-allowed' : 'pointer' }}
                           >
-                            <NextIcon size={12} />
+                            <CaretRightIcon size={12} />
                           </button>
                         </div>
                       </div>
@@ -1211,7 +1220,7 @@ export const SpriteSheetImportModal: React.FC<SpriteSheetImportModalProps> = ({
                         gap: 2,
                       }}
                     >
-                      <ResetIcon size={12} />
+                      <ArrowCounterClockwiseIcon size={12} />
                       Reset
                     </button>
                   </div>

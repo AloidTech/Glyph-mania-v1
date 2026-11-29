@@ -1,21 +1,21 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Play as PlayIcon,
-  Pause as PauseIcon,
-  CaretLeft as PrevIcon,
-  CaretRight as NextIcon,
-  FileArrowUp as UploadIcon,
-  DownloadSimple as DownloadIcon,
-  Sparkle as SparkleIcon,
-  Check as CheckIcon,
-  Trash as TrashIcon,
-  GridFour as GridIcon,
-  Sliders as SlidersIcon,
-  X as CloseIcon,
-  ArrowCounterClockwise as ResetIcon,
-  CaretDown as CaretDownIcon,
-  CaretUp as CaretUpIcon,
-  FilmStrip as FilmStripIcon,
+  PlayIcon,
+  PauseIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  FileArrowUpIcon,
+  DownloadSimpleIcon,
+  SparkleIcon,
+  CheckIcon,
+  TrashIcon,
+  GridFourIcon,
+  SlidersIcon,
+  XIcon,
+  ArrowCounterClockwiseIcon,
+  CaretDownIcon,
+  CaretUpIcon,
+  FilmStripIcon,
 } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -514,7 +514,7 @@ export const VideoFramePickerPage: React.FC = () => {
                 fontWeight: 600,
               }}
             >
-              <UploadIcon size={15} color="#33aaff" />
+              <FileArrowUpIcon size={15} color="#33aaff" />
               Upload Video
             </button>
             <input
@@ -688,7 +688,7 @@ export const VideoFramePickerPage: React.FC = () => {
                       display: 'flex',
                     }}
                   >
-                    <CloseIcon size={18} />
+                    <XIcon size={18} />
                   </button>
                 </div>
 
@@ -854,7 +854,7 @@ export const VideoFramePickerPage: React.FC = () => {
                       gap: 3,
                     }}
                   >
-                    <ResetIcon size={12} />
+                    <ArrowCounterClockwiseIcon size={12} />
                     Defaults
                   </button>
                   <button
@@ -932,7 +932,7 @@ export const VideoFramePickerPage: React.FC = () => {
               }}
               title="Previous Frame (Left Arrow)"
             >
-              <PrevIcon size={14} />
+              <CaretLeftIcon size={14} />
             </button>
 
             <button
@@ -948,7 +948,7 @@ export const VideoFramePickerPage: React.FC = () => {
               }}
               title="Next Frame (Right Arrow)"
             >
-              <NextIcon size={14} />
+              <CaretRightIcon size={14} />
             </button>
 
             {/* FPS Selector */}
@@ -1510,7 +1510,7 @@ export const VideoFramePickerPage: React.FC = () => {
                 gap: '0.4rem',
               }}
             >
-              <DownloadIcon size={14} />
+              <DownloadSimpleIcon size={14} />
               Save Individual PNGs
             </button>
 
@@ -1531,7 +1531,7 @@ export const VideoFramePickerPage: React.FC = () => {
               }}
               title="Export sprite sheet directly with standard padding & config"
             >
-              <DownloadIcon size={14} />
+              <DownloadSimpleIcon size={14} />
               Save Sprite Sheet
             </button>
 
