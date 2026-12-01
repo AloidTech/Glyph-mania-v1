@@ -214,7 +214,7 @@ async function saveSigilDirect(payload: CreateSigilPayload) {
     throw new Error('Sigil ID cannot be empty.');
   }
 
-  let coverAsset = payload.cover_asset || payload.coverAsset || '/sigils/svg/eff-fire.svg';
+  let coverAsset = payload.cover_asset || payload.coverAsset || '/sigils/covers/eff-fire.png';
   if (payload.coverImageBase64 && payload.coverImageBase64.startsWith('data:image')) {
     try {
       const res = await fetch(payload.coverImageBase64);
@@ -408,7 +408,7 @@ export async function fetchRemoteSigils(): Promise<AdminSigilItem[]> {
       baseLifetimeSeconds: row.base_lifetime_seconds !== null && row.base_lifetime_seconds !== undefined ? Number(row.base_lifetime_seconds) : undefined,
       tier: row.tier || 1,
       description: row.description || '',
-      coverAsset: row.cover_asset || '/sigils/svg/eff-fire.svg',
+      coverAsset: row.cover_asset || '/sigils/covers/eff-fire.png',
       textureKey: row.texture_key,
       baseHitDamage: row.base_hit_damage ?? 100,
       createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
@@ -463,7 +463,7 @@ export async function fetchRemoteGlyphs(): Promise<AdminGlyphItem[]> {
     description: row.description || '',
     tier: row.tier || 1,
     element: row.element || 'fire',
-    coverAsset: row.cover_asset || row.preview_url || '/sigils/svg/eff-fire.svg',
+    coverAsset: row.cover_asset || row.preview_url || '/sigils/covers/eff-fire.png',
     composition: row.composition || { directions: {}, formAugmentors: {} },
     confidenceScore: row.confidence_score,
     tags: row.tags || [],

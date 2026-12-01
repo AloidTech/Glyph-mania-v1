@@ -763,3 +763,27 @@
 .gameplay-scroll-parchment-body .spin {
   animation: minipadSpin 0.9s linear infinite;
 }
+
+/* --------------------------------------------------------------------------
+   MINI DRAWING PAD ELEVATED DIAGNOSTICS OVERLAY (ABOVE PAD & SCROLL HANDLES)
+   -------------------------------------------------------------------------- */
+.minipad-diagnostics-layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(var(--canvas-w, 420px), var(--scroll-w, 420px));
+  height: min(var(--canvas-h, 300px), var(--scroll-h, 300px));
+  transform: translate(-50%, -50%);
+  z-index: 60;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.minipad-diagnostics-layer .canvas-speech-bubble {
+  z-index: 65;
+  pointer-events: auto;
+  background: var(--admin-bubble-bg, rgba(255, 253, 248, 0.97));
+  border-color: var(--admin-bubble-border-error, #ef4444);
+  color: var(--admin-ink, #1b1f23);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48), 0 3px 8px rgba(0, 0, 0, 0.22);
+}

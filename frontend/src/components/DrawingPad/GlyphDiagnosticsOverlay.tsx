@@ -17,6 +17,8 @@ export interface GlyphDiagnosticsOverlayProps {
   onDismissError?: (errorKey: string) => void;
   onSelectError?: (error: CanvasSigilError) => void;
   sessionId?: string | number;
+  /** When true (e.g. right-anchored MiniDrawingPad), projects right-edge bubbles inward so they never clip off-screen. */
+  constrainRightViewport?: boolean;
 }
 
 export const GlyphDiagnosticsOverlay: React.FC<GlyphDiagnosticsOverlayProps> = ({
@@ -28,6 +30,7 @@ export const GlyphDiagnosticsOverlay: React.FC<GlyphDiagnosticsOverlayProps> = (
   onDismissError,
   onSelectError,
   sessionId = 'diag',
+  constrainRightViewport = false,
 }) => {
   if (!errors || errors.length === 0) return null;
 
@@ -181,6 +184,12 @@ export const GlyphDiagnosticsOverlay: React.FC<GlyphDiagnosticsOverlayProps> = (
               posStyle.left = `calc(${Math.max(10, Math.min(70, centerX))}% - 30px)`;
             }
           }
+        }
+
+        if (constrainRightViewport && side === 'right') {
+          side = 'left';
+          delete posStyle.left;
+          posStyle.right = `calc(${Math.min(92, 100 - leftPct)}% + 12px)`;
         }
 
         const renderIcon = () => {

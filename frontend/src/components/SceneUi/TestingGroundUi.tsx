@@ -371,18 +371,8 @@ export const TestingGroundUi: React.FC = () => {
         // 1. Run spatial and neural recognition & solidity validation via decoupled hook
         const { analysis: result, solidity } = await analyzeCanvas(canvas, sigils, resolveSigilId);
 
-        // 2. Error Popups / Diagnostics Logic
+        // 2. If not solid, inline diagnostic popups on MiniDrawingPad surface the slot errors directly
         if (!solidity.isSolid) {
-          if (result.rawCrops.length === 0) {
-            toast.error('No distinct symbols detected on scrollpad.', { icon: '❓' });
-          } else if (solidity.reasons.length > 0) {
-            toast.error(`Glyph not solid: ${solidity.reasons[0]}`, {
-              duration: 4000,
-              icon: '⚠️',
-            });
-          } else {
-            toast.error('Unrecognized or incomplete glyph formation.', { icon: '⚠️' });
-          }
           return;
         }
 

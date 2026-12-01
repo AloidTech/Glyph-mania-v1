@@ -287,6 +287,8 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
         style={{
           '--scroll-w': `${width}px`,
           '--scroll-h': `${height + 60}px`,
+          '--canvas-w': `${width}px`,
+          '--canvas-h': `${height}px`,
         } as React.CSSProperties}
       >
         {/* Open Scroll Icon Button: Only element shown when scroll is rolled up and slid away */}
@@ -410,8 +412,13 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
                 <span className="minipad-phase-hint">or press + on the hotbar</span>
               </div>
             )}
+          </div>
 
-            {isInteractive && errors && errors.length > 0 && (
+          <div className="gameplay-scroll-roller-bottom" />
+
+          {/* Elevated Diagnostics Layer: sibling above parchment body (z:2) and both wooden scroll handles (z:3) */}
+          {!isClosed && isInteractive && errors && errors.length > 0 && (
+            <div className="minipad-diagnostics-layer">
               <GlyphDiagnosticsOverlay
                 errors={errors}
                 canvasElement={drawingCanvasRef.current?.getCanvasElement()}
@@ -420,11 +427,10 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
                 dismissedErrors={activeDismissed}
                 onDismissError={handleDismiss}
                 sessionId={sessionId}
+                constrainRightViewport={true}
               />
-            )}
-          </div>
-
-          <div className="gameplay-scroll-roller-bottom" />
+            </div>
+          )}
         </div>
       </div>
     );

@@ -1,11 +1,12 @@
 /**
  * generate-sigil-atlas.ts
  *
- * Reads all SVGs from src/public/sigils/svg/, rasterizes each to a 64×64 PNG
- * using sharp, packs them into a single Phaser‑ready texture atlas using
- * free-tex-packer-core, and writes the output to src/public/sigils/atlas/.
+ * Reads sigil covers from public/sigils/covers/*.png (falling back to
+ * public/sigils/svg/*.svg when no PNG cover exists), rasterizes/resizes each to
+ * a 64×64 PNG using sharp, packs them into a single Phaser-ready texture atlas
+ * using free-tex-packer-core, and writes to public/sigils/atlas/.
  *
- * Usage:  npx ts-node scripts/generate-sigil-atlas.ts
+ * Usage:  npx tsx scripts/generate-sigil-atlas.ts
  * Runs automatically as part of `npm run build`.
  */
 
@@ -14,6 +15,7 @@ import path from 'path';
 import sharp from 'sharp';
 import { packAsync } from 'free-tex-packer-core';
 
+const COVER_DIR = path.resolve(import.meta.dirname, '../public/sigils/covers');
 const SVG_DIR = path.resolve(import.meta.dirname, '../public/sigils/svg');
 const ATLAS_DIR = path.resolve(import.meta.dirname, '../public/sigils/atlas');
 const FRAME_SIZE = 64;
@@ -27,33 +29,46 @@ async function main() {
   // 1. Ensure output directory exists
   fs.mkdirSync(ATLAS_DIR, { recursive: true });
 
-  // 2. Discover SVGs
-  const svgFiles = fs
-    .readdirSync(SVG_DIR)
-    .filter((f) => f.endsWith('.svg'))
-    .sort();
+  // 2. Discover sigil sources (preferring PNG covers over legacy SVGs, deduplicated by base name)
+  const sourceMap = new Map<string, { ext: 'png' | 'svg'; filePath: string; fileName: string }>();
 
-  if (svgFiles.length === 0) {
-    console.error('❌ No SVG files found in', SVG_DIR);
+  if (fs.existsSync(SVG_DIR)) {
+    const svgFiles = fs.readdirSync(SVG_DIR).filter((f) => f.endsWith('.svg')).sort();
+    for (const file of svgFiles) {
+      const base = file.replace(/\.svg$/i, '');
+      sourceMap.set(base, { ext: 'svg', filePath: path.join(SVG_DIR, file), fileName: file });
+    }
+  }
+
+  if (fs.existsSync(COVER_DIR)) {
+    const coverFiles = fs.readdirSync(COVER_DIR).filter((f) => f.endsWith('.png')).sort();
+    for (const file of coverFiles) {
+      const base = file.replace(/\.png$/i, '');
+      sourceMap.set(base, { ext: 'png', filePath: path.join(COVER_DIR, file), fileName: file });
+    }
+  }
+
+  const entries = Array.from(sourceMap.entries()).sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) {
+    console.error('❌ No sigil cover PNGs or SVG files found.');
     process.exit(1);
   }
 
-  console.log(`📦 Found ${svgFiles.length} SVGs to pack:`);
-  svgFiles.forEach((f) => console.log(`   • ${f}`));
+  console.log(`📦 Found ${entries.length} sigil covers to pack:`);
+  entries.forEach(([, src]) => console.log(`   • ${src.fileName} (${src.ext.toUpperCase()})`));
 
-  // 3. Rasterize each SVG → 64×64 PNG buffer
+  // 3. Resize/rasterize each asset → 64×64 transparent PNG buffer
   const packerInputs: PackerInput[] = [];
 
-  for (const file of svgFiles) {
-    const svgBuffer = fs.readFileSync(path.join(SVG_DIR, file));
-    const pngBuffer = await sharp(svgBuffer)
+  for (const [frameName, src] of entries) {
+    const inputBuffer = fs.readFileSync(src.filePath);
+    const pngBuffer = await sharp(inputBuffer)
       .resize(FRAME_SIZE, FRAME_SIZE, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
       .toBuffer();
 
-    const frameName = file.replace('.svg', '');
     packerInputs.push({ path: frameName, contents: pngBuffer });
-    console.log(`   ✔ Rasterized ${file} → ${frameName}`);
+    console.log(`   ✔ Prepared ${src.fileName} → ${frameName}`);
   }
 
   // 4. Pack into atlas using free-tex-packer-core
@@ -78,11 +93,11 @@ async function main() {
     console.log(`   💾 Wrote ${outPath} (${result.buffer.length} bytes)`);
   }
 
-  // 6. Verify frame count in JSON
+  // 6. Verify frame count in JSON (handles both Phaser 3 array format and Hash format)
   const jsonFile = results.find((r) => r.name.endsWith('.json'));
   if (jsonFile) {
     const atlas = JSON.parse(jsonFile.buffer.toString());
-    const frameCount = Object.keys(atlas.frames || {}).length;
+    const frameCount = atlas.textures?.[0]?.frames?.length ?? Object.keys(atlas.frames || {}).length;
     console.log(`\n✅ Atlas generated: ${frameCount} frames packed successfully.`);
   }
 }

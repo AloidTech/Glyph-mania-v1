@@ -152,7 +152,7 @@ serve(async (req: Request) => {
       throw new Error("Sigil ID cannot be empty.");
     }
 
-    let coverAsset = payload.cover_asset || '/sigils/svg/eff-fire.svg';
+    let coverAsset = payload.cover_asset || '/sigils/covers/eff-fire.png';
     if (payload.coverImageBase64) {
       try {
         const base64Data = payload.coverImageBase64.replace(/^data:image\/\w+;base64,/, "");

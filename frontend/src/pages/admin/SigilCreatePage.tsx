@@ -42,7 +42,7 @@ export const SigilCreatePage: React.FC = () => {
   const [baseHitDamage, setBaseHitDamage] = useState<number>(100);
   const [tier, setTier] = useState<number>(1);
   const [description, setDescription] = useState('');
-  const [coverAsset, setCoverAsset] = useState<string>('/sigils/svg/eff-fire.svg');
+  const [coverAsset, setCoverAsset] = useState<string>('/sigils/covers/eff-fire.png');
   const [customAssetPreview, setCustomAssetPreview] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBgModalOpen, setIsBgModalOpen] = useState(false);
@@ -67,17 +67,17 @@ export const SigilCreatePage: React.FC = () => {
   }, [label, sigilType, isIdManuallyEdited]);
 
   const sampleSvgs = [
-    { label: 'Fire Effector', path: '/sigils/svg/eff-fire.svg' },
-    { label: 'Water Effector', path: '/sigils/svg/eff-water.svg' },
-    { label: 'Earth Effector', path: '/sigils/svg/eff-earth.svg' },
-    { label: 'Air Effector', path: '/sigils/svg/eff-air.svg' },
-    { label: 'Projection Position', path: '/sigils/svg/aug-pos-projection.svg' },
-    { label: 'Station Position', path: '/sigils/svg/aug-pos-station.svg' },
-    { label: 'Position Augmentor (Legacy)', path: '/sigils/svg/aug-position.svg' },
-    { label: 'Dash Form', path: '/sigils/svg/aug-form-dash.svg' },
-    { label: 'Whirl Form', path: '/sigils/svg/aug-form-whirl.svg' },
-    { label: 'Condense Form', path: '/sigils/svg/aug-form-condense.svg' },
-    { label: 'Compress Form', path: '/sigils/svg/aug-form-compress.svg' },
+    { label: 'Fire Effector', path: '/sigils/covers/eff-fire.png' },
+    { label: 'Water Effector', path: '/sigils/covers/eff-water.png' },
+    { label: 'Earth Effector', path: '/sigils/covers/eff-earth.png' },
+    { label: 'Air Effector', path: '/sigils/covers/eff-air.png' },
+    { label: 'Projection Position', path: '/sigils/covers/aug-pos-projection.png' },
+    { label: 'Station Position', path: '/sigils/covers/aug-pos-station.png' },
+    { label: 'Position Augmentor (Legacy)', path: '/sigils/covers/aug-position.png' },
+    { label: 'Dash Form', path: '/sigils/covers/aug-form-dash.png' },
+    { label: 'Whirl Form', path: '/sigils/covers/aug-form-whirl.png' },
+    { label: 'Condense Form', path: '/sigils/covers/aug-form-condense.png' },
+    { label: 'Compress Form', path: '/sigils/covers/aug-form-compress.png' },
   ];
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -134,7 +134,7 @@ export const SigilCreatePage: React.FC = () => {
         baseHitDamage: sigilType === 'effector' ? baseHitDamage : undefined,
         tier,
         description: description.trim(),
-        coverAsset: coverAsset || '/sigils/svg/eff-fire.svg',
+        coverAsset: coverAsset || '/sigils/covers/eff-fire.png',
       });
 
       // Attempt to save to database via Edge Function
@@ -144,7 +144,7 @@ export const SigilCreatePage: React.FC = () => {
           label: label.trim(),
           description: description.trim(),
           tier,
-          cover_asset: coverAsset || '/sigils/svg/eff-fire.svg',
+          cover_asset: coverAsset || '/sigils/covers/eff-fire.png',
           texture_key: label.toLowerCase().replace(/[^a-z0-9]/g, '-'),
           type: derivedType,
           sigil_type: sigilType,
@@ -423,11 +423,16 @@ export const SigilCreatePage: React.FC = () => {
                     onChange={(val) => {
                       const nextPos = val as PositionType;
                       setPositionType(nextPos);
-                      if (coverAsset === '/sigils/svg/eff-fire.svg' || coverAsset.startsWith('/sigils/svg/aug-pos')) {
+                      if (
+                        coverAsset === '/sigils/covers/eff-fire.png' ||
+                        coverAsset === '/sigils/svg/eff-fire.svg' ||
+                        coverAsset.startsWith('/sigils/covers/aug-pos') ||
+                        coverAsset.startsWith('/sigils/svg/aug-pos')
+                      ) {
                         setCoverAsset(
                           nextPos === 'station'
-                            ? '/sigils/svg/aug-pos-station.svg'
-                            : '/sigils/svg/aug-pos-projection.svg'
+                            ? '/sigils/covers/aug-pos-station.png'
+                            : '/sigils/covers/aug-pos-projection.png'
                         );
                       }
                     }}
@@ -540,7 +545,7 @@ export const SigilCreatePage: React.FC = () => {
 
                 {/* Quick select canonical presets */}
                 <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--admin-ink-secondary)', marginBottom: '0.35rem' }}>
-                  Or select from existing SVG catalog:
+                  Choose preset cover art:
                 </div>
                 <div
                   style={{

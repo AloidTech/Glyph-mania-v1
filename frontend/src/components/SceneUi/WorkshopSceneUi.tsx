@@ -1131,7 +1131,7 @@ export const WorkshopSceneUi: React.FC = () => {
             ? activeGlyph.id
             : generateUUID();
           const elem = (data.element as any) || 'fire';
-          const cover = activeGlyph?.coverAsset || `/sigils/svg/eff-${elem}.svg`;
+          const cover = activeGlyph?.coverAsset || `/sigils/covers/eff-${elem}.png`;
 
           const currentStrokes = drawCanvasRef.current?.getStrokes() || [];
           const builtComp = analysis
@@ -1170,7 +1170,7 @@ export const WorkshopSceneUi: React.FC = () => {
             isPublic: Boolean(data.isPublic),
             createdAt: 'Just now',
             confidenceScore: 0.95,
-            coverAsset: added.coverAsset || `/sigils/svg/eff-${elem}.svg`,
+            coverAsset: added.coverAsset || `/sigils/covers/eff-${elem}.png`,
             composition: added.composition,
             state: 'saved',
           });
@@ -1186,7 +1186,7 @@ export const WorkshopSceneUi: React.FC = () => {
             isPublic: Boolean(data.isPublic),
             createdAt: 'Just now',
             confidenceScore: 0.95,
-            coverAsset: added.coverAsset || `/sigils/svg/eff-${elem}.svg`,
+            coverAsset: added.coverAsset || `/sigils/covers/eff-${elem}.png`,
             composition: {
               ...added.composition,
               strokes: currentStrokes,

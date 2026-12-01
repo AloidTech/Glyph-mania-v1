@@ -207,17 +207,17 @@ export const SigilDetailPage: React.FC = () => {
   }
 
   const sampleSvgs = [
-    { label: 'Fire Effector', path: '/sigils/svg/eff-fire.svg' },
-    { label: 'Water Effector', path: '/sigils/svg/eff-water.svg' },
-    { label: 'Earth Effector', path: '/sigils/svg/eff-earth.svg' },
-    { label: 'Air Effector', path: '/sigils/svg/eff-air.svg' },
-    { label: 'Projection Position', path: '/sigils/svg/aug-pos-projection.svg' },
-    { label: 'Station Position', path: '/sigils/svg/aug-pos-station.svg' },
-    { label: 'Position Augmentor (Legacy)', path: '/sigils/svg/aug-position.svg' },
-    { label: 'Dash Form', path: '/sigils/svg/aug-form-dash.svg' },
-    { label: 'Whirl Form', path: '/sigils/svg/aug-form-whirl.svg' },
-    { label: 'Condense Form', path: '/sigils/svg/aug-form-condense.svg' },
-    { label: 'Compress Form', path: '/sigils/svg/aug-form-compress.svg' },
+    { label: 'Fire Effector', path: '/sigils/covers/eff-fire.png' },
+    { label: 'Water Effector', path: '/sigils/covers/eff-water.png' },
+    { label: 'Earth Effector', path: '/sigils/covers/eff-earth.png' },
+    { label: 'Air Effector', path: '/sigils/covers/eff-air.png' },
+    { label: 'Projection Position', path: '/sigils/covers/aug-pos-projection.png' },
+    { label: 'Station Position', path: '/sigils/covers/aug-pos-station.png' },
+    { label: 'Position Augmentor (Legacy)', path: '/sigils/covers/aug-position.png' },
+    { label: 'Dash Form', path: '/sigils/covers/aug-form-dash.png' },
+    { label: 'Whirl Form', path: '/sigils/covers/aug-form-whirl.png' },
+    { label: 'Condense Form', path: '/sigils/covers/aug-form-condense.png' },
+    { label: 'Compress Form', path: '/sigils/covers/aug-form-compress.png' },
   ];
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -281,8 +281,8 @@ export const SigilDetailPage: React.FC = () => {
         baseHitDamage: sigilType === 'effector' ? baseHitDamage : undefined,
         tier,
         description: description.trim(),
-        coverAsset: coverAsset || '/sigils/svg/eff-fire.svg',
-        svgPath: coverAsset || '/sigils/svg/eff-fire.svg',
+        coverAsset: coverAsset || '/sigils/covers/eff-fire.png',
+        svgPath: coverAsset || '/sigils/covers/eff-fire.png',
         textureKey: label.trim().toLowerCase().replace(/[^a-z0-9]/g, '-'),
       };
 
@@ -699,7 +699,7 @@ export const SigilDetailPage: React.FC = () => {
               </div>
 
               <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--admin-ink-secondary)', marginBottom: '0.35rem' }}>
-                Choose preset SVG:
+                Choose preset cover art:
               </div>
               <div
                 style={{

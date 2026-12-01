@@ -275,9 +275,9 @@ export class GameplayGlyph extends Phaser.GameObjects.Container {
       }
     }
 
-    // Pathway B: Data URL or custom PNG preview URL
-    const rawUrl = this.glyphData.coverAsset || `/sigils/svg/eff-${this.element}.svg`;
-    if (rawUrl.startsWith('data:image/')) {
+    // Pathway B: Data URL or raster PNG/WebP/JPG preview URL
+    const rawUrl = this.glyphData.coverAsset || `/sigils/covers/eff-${this.element}.png`;
+    if (rawUrl.startsWith('data:image/') || /\.(png|webp|jpe?g)(\?.*)?$/i.test(rawUrl)) {
       const img = new Image();
       img.onload = () => {
         const sCanvas = document.createElement('canvas');

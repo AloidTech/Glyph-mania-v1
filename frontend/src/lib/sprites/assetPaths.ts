@@ -68,3 +68,13 @@ export const UI_ASSETS = {
 export const BACKGROUND_ASSETS = {
   DUNGEON_BRICK_GREY: '/backgrounds/Dungeon_brick_wall_grey.png',
 } as const;
+
+export const SIGIL_COVER_DIR = '/sigils/covers';
+
+/**
+ * Resolves the canonical 256x256 PNG cover art path for a sigil by ID.
+ */
+export function getSigilCoverPath(sigilId: string): string {
+  const cleanId = sigilId.trim().toLowerCase().replace(/\.(png|svg)$/i, '');
+  return `${SIGIL_COVER_DIR}/${cleanId}.png`;
+}

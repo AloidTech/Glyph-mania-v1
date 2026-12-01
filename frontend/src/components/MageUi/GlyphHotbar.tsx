@@ -222,7 +222,7 @@ export const GlyphHotbar: React.FC<GlyphHotbarProps> = ({
 
               {slot.kind === 'glyph' ? (
                 <img
-                  src={slot.glyph.coverAsset || '/sigils/svg/eff-fire.svg'}
+                  src={slot.glyph.coverAsset || '/sigils/covers/eff-fire.png'}
                   alt={slot.glyph.name}
                   className="gameplay-hotbar-glyph-icon"
                 />
