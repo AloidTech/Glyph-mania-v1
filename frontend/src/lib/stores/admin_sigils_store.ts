@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { AugmentorType, Element, FormType, SigilKind } from '../../types/glyph_types';
+import { AugmentorType, Element, FormType, PhenomenonShapeType, PositionType, SigilKind } from '../../types/glyph_types';
 import { generateSigilId } from '../glyph_helpers/sigils';
-import { fetchRemoteSigils } from '../apis/api';
+import { fetchRemoteSigils, fetchAllSigilEffectOverrides, type SigilEffectOverride } from '../apis/api';
 import { generateUUID } from '../uuid';
 import { supabase } from '../supabase/supabase';
 
@@ -12,9 +12,21 @@ export interface AdminSigilItem {
   type: SigilKind;
   sigilType?: 'effector' | 'form' | 'position';  // NEW
   augmentorType?: AugmentorType;
+  positionType?: PositionType;
   element?: Element;
   elementId?: string;  // NEW: FK to elements table  
   formType?: FormType;
+  shapeType?: PhenomenonShapeType;
+  radiusTiles?: number;
+  penetrationCount?: number;
+  hitDamageMultiplier?: number;
+  tickDamageMultiplier?: number;
+  intervalMultiplier?: number;
+  durationMultiplier?: number;
+  initialSpeedMultiplier?: number;
+  accelerationMultiplier?: number;
+  maxSpeedMultiplier?: number;
+  baseLifetimeSeconds?: number;
   tier: number;
   description: string;
   coverAsset: string; // SVG path, image URL, or data URL
@@ -28,9 +40,11 @@ export interface AdminSigilsState {
   drafts: Record<string, AdminSigilItem>;
   remoteSigils: AdminSigilItem[];
   sigils: AdminSigilItem[]; // Derived merged array (drafts override remote)
+  sigilOverrides: Record<string, SigilEffectOverride[]>;
   isLoadingRemote: boolean;
 
   setRemoteSigils: (sigils: AdminSigilItem[]) => void;
+  setSigilOverrides: (sigilId: string, overrides: SigilEffectOverride[]) => void;
   loadRemoteSigils: () => Promise<AdminSigilItem[]>;
   addSigil: (item: Omit<AdminSigilItem, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => AdminSigilItem;
   updateSigil: (id: string, partial: Partial<Omit<AdminSigilItem, 'id' | 'createdAt'>>) => void;
@@ -149,6 +163,7 @@ export const useAdminSigilsStore = create<AdminSigilsState>()(
       drafts: initialDrafts,
       remoteSigils: [],
       sigils: [],
+      sigilOverrides: {},
       isLoadingRemote: false,
 
       setRemoteSigils: (remoteSigils) => {
@@ -158,12 +173,25 @@ export const useAdminSigilsStore = create<AdminSigilsState>()(
         }));
       },
 
+      setSigilOverrides: (sigilId, overrides) => {
+        set((state) => ({
+          sigilOverrides: {
+            ...state.sigilOverrides,
+            [sigilId]: overrides,
+          },
+        }));
+      },
+
       loadRemoteSigils: async () => {
         set({ isLoadingRemote: true });
         try {
-          const remoteSigils = await fetchRemoteSigils();
+          const [remoteSigils, sigilOverrides] = await Promise.all([
+            fetchRemoteSigils(),
+            fetchAllSigilEffectOverrides(),
+          ]);
           set((state) => ({
             remoteSigils,
+            sigilOverrides,
             sigils: computeMergedSigils(state.drafts, remoteSigils),
             isLoadingRemote: false,
           }));

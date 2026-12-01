@@ -32,14 +32,67 @@ const safeLocalStorage = {
 
 export type ScreenState = 'MAIN_MENU' | 'SETTINGS' | 'IN_GAME' | 'PAUSED' | 'TESTING_GROUND';
 
+export interface KeybindsConfig {
+  toggleMiniPad: string;
+  aimGlyph: string;
+  placeGlyph: string;
+  holdCancelGlyph: string;
+  pickupGlyph: string;
+  jump: string;
+  moveLeft: string;
+  moveRight: string;
+}
+
+export type KeybindAction = keyof KeybindsConfig;
+
+export const DEFAULT_KEYBINDS: KeybindsConfig = {
+  toggleMiniPad: 'q',
+  aimGlyph: 'r',
+  placeGlyph: 'g',
+  holdCancelGlyph: 'f',
+  pickupGlyph: 'e',
+  jump: ' ',
+  moveLeft: 'a',
+  moveRight: 'd',
+};
+
+/** Formats a stored KeyboardEvent.key string into a human-readable badge label. */
+export function formatKeybindDisplay(key: string | undefined, lowercaseSingle = false): string {
+  if (!key) return 'Unbound';
+  if (key === ' ' || key === 'Spacebar' || key.toLowerCase() === 'space') {
+    return lowercaseSingle ? 'space' : 'Space';
+  }
+  if (key === 'Escape') return lowercaseSingle ? 'esc' : 'Esc';
+  if (key === 'ArrowUp') return lowercaseSingle ? 'up' : 'Up';
+  if (key === 'ArrowDown') return lowercaseSingle ? 'down' : 'Down';
+  if (key === 'ArrowLeft') return lowercaseSingle ? 'left' : 'Left';
+  if (key === 'ArrowRight') return lowercaseSingle ? 'right' : 'Right';
+  if (key === '`') return '`';
+  if (key.length === 1) {
+    return lowercaseSingle ? key.toLowerCase() : key.toUpperCase();
+  }
+  return lowercaseSingle ? key.toLowerCase() : key;
+}
+
+/** Checks whether a KeyboardEvent matches a stored keybind value. */
+export function matchesKeybind(e: KeyboardEvent, boundKey: string | undefined): boolean {
+  if (!boundKey) return false;
+  if (boundKey === ' ' || boundKey.toLowerCase() === 'space') {
+    return e.key === ' ' || e.code === 'Space';
+  }
+  return e.key.toLowerCase() === boundKey.toLowerCase();
+}
+
 export interface SettingsState {
   masterVolume: number;
   sfxVolume: number;
   sfxEnabled: boolean;
+  keybinds: KeybindsConfig;
 }
 
 export interface GameState {
   activeScreen: ScreenState;
+  isSettingsModalOpen: boolean;
   settings: SettingsState;
   selectedTestingGlyphs: any[];
   testingGroundMode: 'SIDE_VIEW';
@@ -47,9 +100,12 @@ export interface GameState {
 
   // Navigation & Actions
   setScreen: (screen: ScreenState) => void;
+  setSettingsModalOpen: (open: boolean) => void;
   startNewGame: () => void;
   resetGameSession: () => void;
   updateSettings: (partial: Partial<SettingsState>) => void;
+  updateKeybind: (action: KeybindAction, key: string) => void;
+  resetKeybinds: () => void;
   setSelectedTestingGlyphs: (glyphs: any[]) => void;
   startTestingGround: (glyphs: any[]) => void;
   setTestingGroundMode: (mode: 'SIDE_VIEW') => void;
@@ -118,6 +174,7 @@ export const useGameStore = create<GameState>()(
   persist(
     (set) => ({
       activeScreen: 'MAIN_MENU',
+      isSettingsModalOpen: false,
       selectedTestingGlyphs: [],
       testingGroundMode: 'SIDE_VIEW',
       glyphHeldState: 'none',
@@ -126,17 +183,50 @@ export const useGameStore = create<GameState>()(
         masterVolume: 80,
         sfxVolume: 85,
         sfxEnabled: true,
+        keybinds: { ...DEFAULT_KEYBINDS },
       },
 
-      setScreen: (screen) => set({ activeScreen: screen }),
+      setScreen: (screen) => set({ activeScreen: screen, isSettingsModalOpen: false }),
 
-      startNewGame: () => set({ activeScreen: 'IN_GAME' }),
+      setSettingsModalOpen: (open) => set({ isSettingsModalOpen: open }),
 
-      resetGameSession: () => set({ activeScreen: 'MAIN_MENU' }),
+      startNewGame: () => set({ activeScreen: 'IN_GAME', isSettingsModalOpen: false }),
+
+      resetGameSession: () => set({ activeScreen: 'MAIN_MENU', isSettingsModalOpen: false }),
 
       updateSettings: (partial) => {
         set((state) => ({
-          settings: { ...state.settings, ...partial },
+          settings: {
+            ...state.settings,
+            ...partial,
+            keybinds: {
+              ...DEFAULT_KEYBINDS,
+              ...(state.settings.keybinds ?? {}),
+              ...(partial.keybinds ?? {}),
+            },
+          },
+        }));
+      },
+
+      updateKeybind: (action, key) => {
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            keybinds: {
+              ...DEFAULT_KEYBINDS,
+              ...(state.settings.keybinds ?? {}),
+              [action]: key,
+            },
+          },
+        }));
+      },
+
+      resetKeybinds: () => {
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            keybinds: { ...DEFAULT_KEYBINDS },
+          },
         }));
       },
 
@@ -145,6 +235,7 @@ export const useGameStore = create<GameState>()(
       startTestingGround: (glyphs) => set({
         selectedTestingGlyphs: glyphs,
         activeScreen: 'TESTING_GROUND',
+        isSettingsModalOpen: false,
       }),
 
       setTestingGroundMode: (mode) => set({ testingGroundMode: mode }),
@@ -157,6 +248,22 @@ export const useGameStore = create<GameState>()(
         settings: state.settings,
         selectedTestingGlyphs: state.selectedTestingGlyphs,
       }),
+      merge: (persistedState: any, currentState) => {
+        const persistedSettings = persistedState?.settings ?? {};
+        return {
+          ...currentState,
+          ...(persistedState ?? {}),
+          isSettingsModalOpen: false,
+          settings: {
+            ...currentState.settings,
+            ...persistedSettings,
+            keybinds: {
+              ...DEFAULT_KEYBINDS,
+              ...(persistedSettings.keybinds ?? {}),
+            },
+          },
+        };
+      },
     }
   )
 );

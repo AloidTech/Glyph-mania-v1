@@ -12,11 +12,15 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   HouseIcon,
   ArrowLeftIcon,
+  GearSixIcon,
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import type { StrokeData } from 'atrament';
 import { useGameStore } from '../../lib/stores/store';
+import { SettingsModal } from '../SettingsModal';
 import { useAdminSigilsStore } from '../../lib/stores/admin_sigils_store';
+import { useElementsStore } from '../../lib/stores/elements_store';
+import { useEffectsStore } from '../../lib/stores/effects_store';
 import {
   useHotbarStore,
   findFirstEmptySlot,
@@ -30,6 +34,7 @@ import {
 import type { Element, WorkshopGlyph } from '../../types/glyph_types';
 import type { MiniPadPhase } from '../../types/hotbar_types';
 import { defaultResolveSigilId, buildCompositionFromAnalysis } from '../../lib/glyph_helpers/glyph_solidity';
+import { resolveGlyphForm } from '../../game/engine/glyph_activation';
 import { getSigilElement } from '../../lib/glyph_helpers/sigils';
 import { resolveStrokesForGlyph } from '../../lib/glyph_helpers/glyph_canvas_loader';
 import { useGlyphDiagnostics } from '../../lib/hooks/useGlyphDiagnostics';
@@ -42,6 +47,8 @@ const MINI_PAD_HEIGHT = 300;
 export const TestingGroundUi: React.FC = () => {
   const setScreen = useGameStore((state) => state.setScreen);
   const resetGameSession = useGameStore((state) => state.resetGameSession);
+  const isSettingsModalOpen = useGameStore((state) => state.isSettingsModalOpen);
+  const setSettingsModalOpen = useGameStore((state) => state.setSettingsModalOpen);
 
   const sigils = useAdminSigilsStore((state) => state.sigils);
   const loadRemoteSigils = useAdminSigilsStore((state) => state.loadRemoteSigils);
@@ -86,7 +93,16 @@ export const TestingGroundUi: React.FC = () => {
 
   useEffect(() => {
     loadRemoteSigils().catch((err) => {
-      console.warn('Failed to load remote sigils on Testing Ground mount:', err);
+      console.error('Failed to load remote sigils on Testing Ground mount:', err);
+      toast.error('Failed to load sigil catalog from database.');
+    });
+    useElementsStore.getState().loadElements().catch((err) => {
+      console.error('Failed to load elements on Testing Ground mount:', err);
+      toast.error('Failed to load element & effect data from database.');
+    });
+    useEffectsStore.getState().loadEffects().catch((err) => {
+      console.error('Failed to load master effects on Testing Ground mount:', err);
+      toast.error('Failed to load master effects from database.');
     });
   }, [loadRemoteSigils]);
 
@@ -386,16 +402,22 @@ export const TestingGroundUi: React.FC = () => {
             detectedElement = 'air';
           }
         }
-        let spellName = 'Flame Rune';
-        if (detectedElement === 'water') {
-          spellName = 'Frost Wave';
-        } else if (detectedElement === 'earth') {
-          spellName = 'Stone Shard';
-        } else if (detectedElement === 'air') {
-          spellName = 'Gale Burst';
-        }
+        const composition = {
+          ...buildCompositionFromAnalysis(result, resolveSigilId, detectedElement),
+          strokes,
+        };
+        const resolvedForm = resolveGlyphForm({ element: detectedElement, composition } as any);
+        const elementDisplay = detectedElement.charAt(0).toUpperCase() + detectedElement.slice(1);
+        const formDisplayMap: Record<string, string> = {
+          condense: 'Sphere',
+          whirl: 'Vortex',
+          dash: 'Spear',
+          compress: 'Wall',
+        };
+        const formDisplay = formDisplayMap[resolvedForm.formType ?? 'condense'] ?? 'Sphere';
+        const spellName = `${elementDisplay} ${formDisplay}`;
 
-        toast.success(`Cast ${spellName}!`, { icon: '✨' });
+        toast.success(`Created ${spellName}!`, { icon: '✨' });
 
         // Use trimmed background-removed snapshot from MiniDrawingPad, or compute fallback
         let previewUrl = trimmedSnapshot;
@@ -433,16 +455,16 @@ export const TestingGroundUi: React.FC = () => {
           createdAt: currentSlot?.kind === 'glyph' ? currentSlot.glyph.createdAt ?? 'Now' : 'Now',
           confidenceScore: 0.92,
           coverAsset: previewUrl,
-          composition: {
-            ...buildCompositionFromAnalysis(result, resolveSigilId, detectedElement),
-            strokes,
-          },
+          composition,
         };
 
         // Store directly into the active hotbar slot (draft -> completed glyph or update in-place)
         setGlyph(slotIndex, drawnGlyph);
         setDirtyFlag(false);
         updatePhase({ status: 'drawing', slotIndex, source: 'glyph' });
+
+        // Close the mini drawing pad automatically when creating the glyph
+        miniPadRef.current?.closeScroll();
 
         window.dispatchEvent(
           new CustomEvent('glyph-hotbar-select', {
@@ -470,7 +492,7 @@ export const TestingGroundUi: React.FC = () => {
           </div>
         </div>
 
-        {/* Navigation Buttons */}
+        {/* Navigation & Settings Buttons */}
         <div className="game-header-actions">
           <button
             onClick={() => setScreen('IN_GAME')}
@@ -482,6 +504,15 @@ export const TestingGroundUi: React.FC = () => {
             <span className="header-btn-label">Workshop</span>
           </button>
           <button
+            onClick={() => setSettingsModalOpen(true)}
+            className="header-action-btn"
+            title="Settings & Keybinds"
+            aria-label="Open Settings"
+          >
+            <GearSixIcon size={17} weight="bold" />
+            <span className="header-btn-label">Settings</span>
+          </button>
+          <button
             onClick={resetGameSession}
             className="header-action-btn"
             title="Return to Main Sanctuary"
@@ -491,6 +522,10 @@ export const TestingGroundUi: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {isSettingsModalOpen && (
+        <SettingsModal onClose={() => setSettingsModalOpen(false)} />
+      )}
 
       {/* Mini Drawing Pad at Right-Hand Side */}
       <MiniDrawingPad

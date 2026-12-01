@@ -22,10 +22,16 @@ import {
   PencilSimpleLineIcon,
 } from '@phosphor-icons/react';
 import type { StrokeData } from 'atrament';
-import { DrawingCanvas, DrawingCanvasRef } from '../DrawingCanvas';
+import { DrawingCanvas, DrawingCanvasRef, Tooltip } from '../DrawingCanvas';
 import { GlyphDiagnosticsOverlay } from '../DrawingPad/GlyphDiagnosticsOverlay';
 import type { CanvasSigilError } from '../../lib/glyph_helpers/glyph_solidity';
 import { useMiniPadDraftStore } from '../../lib/stores/minipad_draft_store';
+import {
+  useGameStore,
+  DEFAULT_KEYBINDS,
+  formatKeybindDisplay,
+  matchesKeybind,
+} from '../../lib/stores/store';
 import { fitStrokesToBox } from '../../lib/glyph_helpers/glyph_canvas_loader';
 import { removeImageBackground, BackgroundRemovalOptions } from '../../lib/admin_utils/background_remover';
 import type { MiniPadPhase } from '../../types/hotbar_types';
@@ -116,6 +122,35 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
     const drawingCanvasRef = useRef<DrawingCanvasRef>(null);
     const isClosed = useMiniPadDraftStore((state) => state.isClosed);
     const setIsClosed = useMiniPadDraftStore((state) => state.setIsClosed);
+    const toggleMiniPadKey = useGameStore(
+      (state) => state.settings.keybinds?.toggleMiniPad ?? DEFAULT_KEYBINDS.toggleMiniPad
+    );
+    const isSettingsModalOpen = useGameStore((state) => state.isSettingsModalOpen);
+
+    // Global keybind to open / close the Mini Drawing Pad
+    useEffect(() => {
+      if (isSettingsModalOpen) return;
+
+      const handleToggleKey = (e: KeyboardEvent) => {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        const activeEl = document.activeElement;
+        if (
+          activeEl &&
+          (activeEl.tagName === 'INPUT' ||
+            activeEl.tagName === 'TEXTAREA' ||
+            (activeEl as HTMLElement).isContentEditable)
+        ) {
+          return;
+        }
+        if (matchesKeybind(e, toggleMiniPadKey)) {
+          e.preventDefault();
+          setIsClosed(!useMiniPadDraftStore.getState().isClosed);
+        }
+      };
+
+      window.addEventListener('keydown', handleToggleKey);
+      return () => window.removeEventListener('keydown', handleToggleKey);
+    }, [toggleMiniPadKey, isSettingsModalOpen, setIsClosed]);
 
     const [hasStrokes, setHasStrokes] = useState(false);
     const [localDismissed, setLocalDismissed] = useState<Record<string, boolean>>({});
@@ -262,8 +297,8 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
             e.stopPropagation();
             setIsClosed(false);
           }}
-          title="Open Arcane Drawing Pad"
-          aria-label="Open drawing pad"
+          title={`Open Arcane Drawing Pad (${formatKeybindDisplay(toggleMiniPadKey)})`}
+          aria-label={`Open drawing pad (${formatKeybindDisplay(toggleMiniPadKey)})`}
         >
           <ScrollIcon size={24} weight="bold" />
         </button>
@@ -275,7 +310,7 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
           }}
           role={isClosed ? 'button' : undefined}
           tabIndex={isClosed ? 0 : undefined}
-          title={isClosed ? 'Click to unroll scroll' : undefined}
+          title={isClosed ? `Click to unroll scroll (${formatKeybindDisplay(toggleMiniPadKey)})` : undefined}
         >
           <div className="gameplay-scroll-roller-top" />
 
@@ -298,42 +333,45 @@ export const MiniDrawingPad = forwardRef<MiniDrawingPadRef, MiniDrawingPadProps>
               defaultBrushSize={4}
               smoothing={0.88}
               adaptiveStroke={true}
+              shortcutsEnabled={!isClosed && !isSettingsModalOpen}
               toolbarExtraContent={
                 <>
-                  <button
-                    type="button"
-                    className="tool-bar-item btn-cast-spell"
-                    disabled={!canCast}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleTriggerCast();
-                    }}
-                    title={canCast ? 'Recognize & Cast Spell' : 'Draw a glyph on parchment to cast'}
-                    aria-label="Cast Spell"
-                    style={{
-                      background: canCast ? 'rgba(0, 136, 255, 0.2)' : 'transparent',
-                      color: canCast ? '#00e5ff' : '#666',
-                      borderColor: canCast ? '#00e5ff' : 'transparent',
-                      cursor: canCast ? 'pointer' : 'not-allowed',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {isProcessing ? <SpinnerIcon size={18} className="spin" /> : <SparkleIcon size={18} weight="fill" />}
-                  </button>
-                  <button
-                    type="button"
-                    className="tool-bar-item btn-toggle-scroll"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsClosed(true);
-                    }}
-                    title="Roll up scroll"
-                    aria-label="Roll up scroll"
-                  >
-                    <CaretRightIcon size={18} weight="bold" />
-                  </button>
+                  <Tooltip name="Create Glyph">
+                    <button
+                      type="button"
+                      className="tool-bar-item btn-cast-spell"
+                      disabled={!canCast}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleTriggerCast();
+                      }}
+                      aria-label="Create Glyph"
+                      style={{
+                        background: canCast ? 'rgba(0, 136, 255, 0.2)' : 'transparent',
+                        color: canCast ? '#00e5ff' : '#666',
+                        borderColor: canCast ? '#00e5ff' : 'transparent',
+                        cursor: canCast ? 'pointer' : 'not-allowed',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {isProcessing ? <SpinnerIcon size={18} className="spin" /> : <SparkleIcon size={18} weight="fill" />}
+                    </button>
+                  </Tooltip>
+                  <Tooltip name="Close Pad" keybind={formatKeybindDisplay(toggleMiniPadKey, true)}>
+                    <button
+                      type="button"
+                      className="tool-bar-item btn-toggle-scroll"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsClosed(true);
+                      }}
+                      aria-label={`Close Pad (${formatKeybindDisplay(toggleMiniPadKey)})`}
+                    >
+                      <CaretRightIcon size={18} weight="bold" />
+                    </button>
+                  </Tooltip>
                 </>
               }
               onStrokesChange={handleStrokesChange}

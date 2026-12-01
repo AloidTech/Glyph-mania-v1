@@ -13,15 +13,20 @@ import toast from 'react-hot-toast';
 import { useAdminSigilsStore } from '../../lib/stores/admin_sigils_store';
 import { useTrainingStore } from '../../lib/ml/training_store';
 import { useElementsStore } from '../../lib/stores/elements_store';
-import { Element, FormType, AugmentorType, SigilType } from '../../types/glyph_types';
+import { Element, FormType, AugmentorType, PositionType, SigilType } from '../../types/glyph_types';
 import { AdminSelect } from '../../components/admin/AdminSelect';
 import { BackgroundRemoverModal } from '../../components/admin/BackgroundRemoverModal';
 import { syncSigil } from '../../lib/admin_utils/sync_helpers';
-import { fetchResolvedEffects, fetchSigilEffectOverrides, saveSigilEffectOverrides } from '../../lib/apis/api';
+import { fetchResolvedEffects, fetchSigilEffectOverrides, syncSigilEffectOverridesForSigil } from '../../lib/apis/api';
 import { UnsavedBadge } from '../../components/UnsavedBadge';
 import { MaskedIdBadge } from '../../components/admin/MaskedIdBadge';
 import { SigilDetailPageSkeleton } from '../../components/Common/CircularLoadingComponents';
 import { SigilEffectsModifier, EffectOverrideConfig } from '../../components/admin/SigilEffectsModifier';
+import {
+  FormSigilParametersFields,
+  FormSigilParamsState,
+  INITIAL_FORM_PARAMS_UI,
+} from '../../components/admin/FormSigilParametersFields';
 
 const EMPTY_EXAMPLES: any[] = [];
 
@@ -35,6 +40,7 @@ export const SigilDetailPage: React.FC = () => {
   const isLoadingRemote = useAdminSigilsStore((state) => state.isLoadingRemote);
   const sigil = id ? sigils.find((s) => s.id === id) : undefined;
   const updateSigil = useAdminSigilsStore((state) => state.updateSigil);
+  const renameSigil = useAdminSigilsStore((state) => state.renameSigil);
   const deleteSigil = useAdminSigilsStore((state) => state.deleteSigil);
 
   useEffect(() => {
@@ -45,14 +51,18 @@ export const SigilDetailPage: React.FC = () => {
   const rawExamples = useTrainingStore((state) => (id ? state.examples[id] : undefined));
   const examples = rawExamples || EMPTY_EXAMPLES;
   const clearExamplesForSigil = useTrainingStore((state) => state.clearExamplesForSigil);
+  const renameSigilExamples = useTrainingStore((state) => state.renameSigilExamples);
   const elements = useElementsStore((state) => state.elements);
 
+  const [sigilIdInput, setSigilIdInput] = useState('');
   const [label, setLabel] = useState('');
   const [sigilType, setSigilType] = useState<SigilType>('effector');
   const [type, setType] = useState<'effector' | 'augmentor'>('effector');
   const [element, setElement] = useState<Element>('fire');
   const [augmentorType, setAugmentorType] = useState<AugmentorType>('form');
+  const [positionType, setPositionType] = useState<PositionType>('projection');
   const [formType, setFormType] = useState<FormType>('dash');
+  const [formParams, setFormParams] = useState<FormSigilParamsState>(INITIAL_FORM_PARAMS_UI);
   const [baseHitDamage, setBaseHitDamage] = useState<number>(100);
   const [tier, setTier] = useState<number>(1);
   const [description, setDescription] = useState('');
@@ -66,19 +76,37 @@ export const SigilDetailPage: React.FC = () => {
 
   useEffect(() => {
     if (sigil) {
+      setSigilIdInput(sigil.id);
       setLabel(sigil.label);
       const st: SigilType = sigil.sigilType || (sigil.type === 'effector' ? 'effector' : sigil.augmentorType === 'position' ? 'position' : 'form');
       setSigilType(st);
       setType(sigil.type);
       setElement(sigil.element || 'fire');
       setAugmentorType(sigil.augmentorType || 'form');
+      const inferredPos: PositionType =
+        sigil.positionType ||
+        (`${sigil.id} ${sigil.label}`.toLowerCase().includes('station') ? 'station' : 'projection');
+      setPositionType(inferredPos);
       setFormType(sigil.formType || 'dash');
+      setFormParams({
+        shapeType: sigil.shapeType ?? INITIAL_FORM_PARAMS_UI.shapeType,
+        radiusTiles: sigil.radiusTiles ?? INITIAL_FORM_PARAMS_UI.radiusTiles,
+        penetrationCount: sigil.penetrationCount ?? INITIAL_FORM_PARAMS_UI.penetrationCount,
+        baseLifetimeSeconds: sigil.baseLifetimeSeconds ?? INITIAL_FORM_PARAMS_UI.baseLifetimeSeconds,
+        hitDamageMultiplier: sigil.hitDamageMultiplier ?? INITIAL_FORM_PARAMS_UI.hitDamageMultiplier,
+        tickDamageMultiplier: sigil.tickDamageMultiplier ?? INITIAL_FORM_PARAMS_UI.tickDamageMultiplier,
+        intervalMultiplier: sigil.intervalMultiplier ?? INITIAL_FORM_PARAMS_UI.intervalMultiplier,
+        durationMultiplier: sigil.durationMultiplier ?? INITIAL_FORM_PARAMS_UI.durationMultiplier,
+        initialSpeedMultiplier: sigil.initialSpeedMultiplier ?? INITIAL_FORM_PARAMS_UI.initialSpeedMultiplier,
+        accelerationMultiplier: sigil.accelerationMultiplier ?? INITIAL_FORM_PARAMS_UI.accelerationMultiplier,
+        maxSpeedMultiplier: sigil.maxSpeedMultiplier ?? INITIAL_FORM_PARAMS_UI.maxSpeedMultiplier,
+      });
       setBaseHitDamage(sigil.baseHitDamage ?? 100);
       setTier(sigil.tier || 1);
       setDescription(sigil.description || '');
       setCoverAsset(sigil.coverAsset || '');
 
-      if (st === 'effector') {
+      if (st === 'effector' || st === 'form') {
         fetchSigilEffectOverrides(sigil.id).then((ovs) => {
           const mapped: Record<string, EffectOverrideConfig> = {};
           ovs.forEach((o) => {
@@ -94,9 +122,13 @@ export const SigilDetailPage: React.FC = () => {
           setInitialOverrides(mapped);
         });
 
-        fetchResolvedEffects(sigil.id)
-          .then((data) => setResolvedEffects(Array.isArray(data) ? data : []))
-          .catch(() => setResolvedEffects([]));
+        if (st === 'effector') {
+          fetchResolvedEffects(sigil.id)
+            .then((data) => setResolvedEffects(Array.isArray(data) ? data : []))
+            .catch(() => setResolvedEffects([]));
+        } else {
+          setResolvedEffects([]);
+        }
       } else {
         setResolvedEffects([]);
         setEffectOverrides({});
@@ -107,6 +139,8 @@ export const SigilDetailPage: React.FC = () => {
 
   const hasChanges = useMemo(() => {
     if (!sigil) return false;
+    if (sigilIdInput.trim() !== sigil.id) return true;
+
     const currentLabel = label.trim();
     const origLabel = (sigil.label || '').trim();
     if (currentLabel !== origLabel) return true;
@@ -120,6 +154,23 @@ export const SigilDetailPage: React.FC = () => {
       if (JSON.stringify(effectOverrides) !== JSON.stringify(initialOverrides)) return true;
     } else if (sigilType === 'form') {
       if (formType !== (sigil.formType || 'dash')) return true;
+      if (formParams.shapeType !== (sigil.shapeType ?? INITIAL_FORM_PARAMS_UI.shapeType)) return true;
+      if (formParams.radiusTiles !== (sigil.radiusTiles ?? INITIAL_FORM_PARAMS_UI.radiusTiles)) return true;
+      if (formParams.penetrationCount !== (sigil.penetrationCount ?? INITIAL_FORM_PARAMS_UI.penetrationCount)) return true;
+      if (formParams.baseLifetimeSeconds !== (sigil.baseLifetimeSeconds ?? INITIAL_FORM_PARAMS_UI.baseLifetimeSeconds)) return true;
+      if (formParams.hitDamageMultiplier !== (sigil.hitDamageMultiplier ?? INITIAL_FORM_PARAMS_UI.hitDamageMultiplier)) return true;
+      if (formParams.tickDamageMultiplier !== (sigil.tickDamageMultiplier ?? INITIAL_FORM_PARAMS_UI.tickDamageMultiplier)) return true;
+      if (formParams.intervalMultiplier !== (sigil.intervalMultiplier ?? INITIAL_FORM_PARAMS_UI.intervalMultiplier)) return true;
+      if (formParams.durationMultiplier !== (sigil.durationMultiplier ?? INITIAL_FORM_PARAMS_UI.durationMultiplier)) return true;
+      if (formParams.initialSpeedMultiplier !== (sigil.initialSpeedMultiplier ?? INITIAL_FORM_PARAMS_UI.initialSpeedMultiplier)) return true;
+      if (formParams.accelerationMultiplier !== (sigil.accelerationMultiplier ?? INITIAL_FORM_PARAMS_UI.accelerationMultiplier)) return true;
+      if (formParams.maxSpeedMultiplier !== (sigil.maxSpeedMultiplier ?? INITIAL_FORM_PARAMS_UI.maxSpeedMultiplier)) return true;
+      if (JSON.stringify(effectOverrides) !== JSON.stringify(initialOverrides)) return true;
+    } else if (sigilType === 'position') {
+      const origPos: PositionType =
+        sigil.positionType ||
+        (`${sigil.id} ${sigil.label}`.toLowerCase().includes('station') ? 'station' : 'projection');
+      if (positionType !== origPos) return true;
     }
 
     if (tier !== (sigil.tier || 1)) return true;
@@ -133,7 +184,7 @@ export const SigilDetailPage: React.FC = () => {
     if (currentCover !== origCover) return true;
 
     return false;
-  }, [sigil, label, sigilType, element, baseHitDamage, formType, tier, description, coverAsset, effectOverrides, initialOverrides]);
+  }, [sigil, sigilIdInput, label, sigilType, element, baseHitDamage, formType, formParams, positionType, tier, description, coverAsset, effectOverrides, initialOverrides]);
 
   if (isLoadingRemote && !sigil) {
     return <SigilDetailPageSkeleton />;
@@ -160,7 +211,9 @@ export const SigilDetailPage: React.FC = () => {
     { label: 'Water Effector', path: '/sigils/svg/eff-water.svg' },
     { label: 'Earth Effector', path: '/sigils/svg/eff-earth.svg' },
     { label: 'Air Effector', path: '/sigils/svg/eff-air.svg' },
-    { label: 'Position Augmentor', path: '/sigils/svg/aug-position.svg' },
+    { label: 'Projection Position', path: '/sigils/svg/aug-pos-projection.svg' },
+    { label: 'Station Position', path: '/sigils/svg/aug-pos-station.svg' },
+    { label: 'Position Augmentor (Legacy)', path: '/sigils/svg/aug-position.svg' },
     { label: 'Dash Form', path: '/sigils/svg/aug-form-dash.svg' },
     { label: 'Whirl Form', path: '/sigils/svg/aug-form-whirl.svg' },
     { label: 'Condense Form', path: '/sigils/svg/aug-form-condense.svg' },
@@ -192,6 +245,17 @@ export const SigilDetailPage: React.FC = () => {
     e.preventDefault();
     if (!hasChanges || isSaving) return;
 
+    const nextId = sigilIdInput.trim();
+    if (!nextId) {
+      toast.error('Sigil ID cannot be empty.');
+      return;
+    }
+
+    if (nextId !== id && sigils.some((s) => s.id === nextId)) {
+      toast.error(`A sigil with ID "${nextId}" already exists.`);
+      return;
+    }
+
     if (!label.trim()) {
       toast.error('Sigil label cannot be empty.');
       return;
@@ -201,16 +265,19 @@ export const SigilDetailPage: React.FC = () => {
     try {
       const derivedType: 'effector' | 'augmentor' = sigilType === 'effector' ? 'effector' : 'augmentor';
       const derivedAugType: AugmentorType | undefined = sigilType === 'position' ? 'position' : sigilType === 'form' ? 'form' : undefined;
+      const isRenaming = nextId !== id;
 
       const updated = {
-        id,
+        id: nextId,
         label: label.trim(),
         type: derivedType,
         sigilType,
         element: sigilType === 'effector' ? element : undefined,
         elementId: sigilType === 'effector' ? element.toUpperCase() : undefined,
         augmentorType: derivedAugType,
+        positionType: sigilType === 'position' ? positionType : undefined,
         formType: sigilType === 'form' ? formType : undefined,
+        ...(sigilType === 'form' ? formParams : {}),
         baseHitDamage: sigilType === 'effector' ? baseHitDamage : undefined,
         tier,
         description: description.trim(),
@@ -220,12 +287,23 @@ export const SigilDetailPage: React.FC = () => {
       };
 
       // 1. Always save locally first
-      updateSigil(id, updated);
+      if (isRenaming) {
+        renameSigil(id, { ...sigil, ...updated });
+        renameSigilExamples(id, nextId);
+      } else {
+        updateSigil(id, updated);
+      }
 
-      // 2. Save effect overrides if effector
-      if (sigilType === 'effector') {
+      // 2. Attempt to sync to remote first so renamed sigil ID exists before overrides are saved
+      await syncSigil({
+        ...updated,
+        previousId: isRenaming ? id : undefined,
+      });
+
+      // 3. Save effect overrides if effector or form
+      if (sigilType === 'effector' || sigilType === 'form') {
         const overridesList = Object.values(effectOverrides).map((ov) => ({
-          sigilId: id,
+          sigilId: nextId,
           effectType: ov.effectType,
           tickDamageMult: ov.tickDamageMult,
           durationTicksOverride: ov.durationTicksOverride,
@@ -233,18 +311,22 @@ export const SigilDetailPage: React.FC = () => {
           isExcluded: ov.isExcluded,
         }));
         try {
-          await saveSigilEffectOverrides(overridesList);
+          await syncSigilEffectOverridesForSigil(nextId, overridesList);
+          useAdminSigilsStore.getState().setSigilOverrides(nextId, overridesList);
           setInitialOverrides(JSON.parse(JSON.stringify(effectOverrides)));
 
-          const res = await fetchResolvedEffects(id);
-          setResolvedEffects(Array.isArray(res) ? res : []);
+          if (sigilType === 'effector') {
+            const res = await fetchResolvedEffects(nextId);
+            setResolvedEffects(Array.isArray(res) ? res : []);
+          }
         } catch (ovErr) {
           console.warn('Failed to save effect overrides:', ovErr);
         }
       }
 
-      // 3. Attempt to sync to remote (non-blocking — if it fails, syncSigil shows a gentle toast)
-      await syncSigil(updated);
+      if (isRenaming) {
+        navigate(`/admin_dashboard/sigils/${nextId}`, { replace: true });
+      }
     } catch (err: any) {
       console.error('Unexpected save error:', err);
       toast.error(`Failed to save: ${err.message || err}`);
@@ -347,6 +429,25 @@ export const SigilDetailPage: React.FC = () => {
           </h3>
 
           <div className="admin-form">
+            <div className="admin-form-group">
+              <label className="admin-label" htmlFor="edit-sigil-id">
+                Sigil ID
+              </label>
+              <input
+                id="edit-sigil-id"
+                type="text"
+                className="admin-input"
+                style={{ fontFamily: 'var(--font-mono, monospace)' }}
+                value={sigilIdInput}
+                onChange={(e) => setSigilIdInput(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
+                placeholder="e.g. eff-fire"
+                required
+              />
+              <span style={{ fontSize: '0.72rem', color: 'var(--admin-ink-muted)' }}>
+                Changing the ID updates training examples, effect overrides, and schema references.
+              </span>
+            </div>
+
             <div className="admin-form-group">
               <label className="admin-label" htmlFor="edit-label">
                 Label / Display Name
@@ -452,19 +553,51 @@ export const SigilDetailPage: React.FC = () => {
             )}
 
             {sigilType === 'form' && (
+              <>
+                <div className="admin-form-group">
+                  <label className="admin-label" htmlFor="edit-form-type">
+                    Form Type
+                  </label>
+                  <AdminSelect
+                    id="edit-form-type"
+                    value={formType}
+                    onChange={(val) => setFormType(val as FormType)}
+                    options={[
+                      { value: 'dash', label: 'Dash' },
+                      { value: 'whirl', label: 'Whirl' },
+                      { value: 'condense', label: 'Condense' },
+                      { value: 'compress', label: 'Compress' },
+                    ]}
+                  />
+                </div>
+
+                <FormSigilParametersFields
+                  value={formParams}
+                  onChange={setFormParams}
+                  disabled={isSaving}
+                />
+
+                <SigilEffectsModifier
+                  elementId=""
+                  overrides={effectOverrides}
+                  onChange={setEffectOverrides}
+                  disabled={isSaving}
+                />
+              </>
+            )}
+
+            {sigilType === 'position' && (
               <div className="admin-form-group">
-                <label className="admin-label" htmlFor="edit-form-type">
-                  Form Type
+                <label className="admin-label" htmlFor="edit-position-type">
+                  Position Behavior Type
                 </label>
                 <AdminSelect
-                  id="edit-form-type"
-                  value={formType}
-                  onChange={(val) => setFormType(val as FormType)}
+                  id="edit-position-type"
+                  value={positionType}
+                  onChange={(val) => setPositionType(val as PositionType)}
                   options={[
-                    { value: 'dash', label: 'Dash' },
-                    { value: 'whirl', label: 'Whirl' },
-                    { value: 'condense', label: 'Condense' },
-                    { value: 'compress', label: 'Compress' },
+                    { value: 'projection', label: 'Projection (Linear Projectile)' },
+                    { value: 'station', label: 'Station (Stationary Manifestation)' },
                   ]}
                 />
               </div>

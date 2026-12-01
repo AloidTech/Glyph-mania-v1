@@ -3,8 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.33.1";
 import { decode } from "https://deno.land/std@0.177.0/encoding/base64.ts";
 import { isSolid } from '../_shared/glyph_logic.ts';
 
-// Interfaces to match our expected payload
-interface SaveGlyphRequest {
+interface EditGlyphRequest {
+  id?: string;
   name: string;
   description: string;
   element: string;
@@ -27,7 +27,6 @@ serve(async (req: Request) => {
 
   try {
     // 1. Initialize Supabase Admin Client
-    // We use the service role key to bypass RLS, but we strictly validate the user via their JWT.
     const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
     const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const supabaseClient = createClient(supabaseUrl, supabaseServiceRoleKey);
@@ -45,7 +44,14 @@ serve(async (req: Request) => {
     }
 
     // 3. Parse and Validate the Request Payload
-    const payload = await req.json() as SaveGlyphRequest;
+    const payload = await req.json() as EditGlyphRequest;
+
+    if (!payload.id) {
+      return new Response(JSON.stringify({ error: 'Missing required field: id' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     if (!payload.name || !payload.composition) {
       return new Response(JSON.stringify({ error: 'Invalid payload: Missing name or composition' }), {
@@ -54,11 +60,34 @@ serve(async (req: Request) => {
       });
     }
 
+    // Verify ownership of the existing glyph
+    const { data: existingGlyph, error: existingErr } = await supabaseClient
+      .from('glyphs')
+      .select('id, user_id, cover_asset')
+      .eq('id', payload.id)
+      .maybeSingle();
+
+    if (existingErr) {
+      throw new Error(`Failed to look up glyph: ${existingErr.message}`);
+    }
+    if (!existingGlyph) {
+      return new Response(JSON.stringify({ error: 'Glyph not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    if (existingGlyph.user_id !== user.id) {
+      return new Response(JSON.stringify({ error: 'Forbidden: You do not own this glyph' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     // --- GAME LOGIC VALIDATION GOES HERE ---
     // 1. Fetch sigils to resolve types (effector vs augmentor, formType, etc.)
     const { data: sigilsData, error: sigilsError } = await supabaseClient
       .from('sigils')
-      .select('id, label, type, augmentor_type, form_type, element');
+      .select('id, label, type, sigil_type, augmentor_type, position_type, form_type, element, element_id');
 
     if (sigilsError) {
       throw new Error(`Failed to load sigils for validation: ${sigilsError.message}`);
@@ -69,18 +98,24 @@ serve(async (req: Request) => {
         id: s.id,
         label: s.label,
         type: s.type,
+        sigilType: s.sigil_type,
         augmentorType: s.augmentor_type,
+        positionType: s.position_type,
         formType: s.form_type,
         element: s.element,
+        elementId: s.element_id,
       };
       return acc;
     }, {});
-    // 2. Run the solidity analysis
+
+    // 2. Run authoritative solidity analysis (disable client stroke shortcut)
     const solidity = isSolid(
-      { id: 'temp', tier: payload.tier, composition: payload.composition } as any,
-      sigilLookup
+      { id: payload.id, tier: payload.tier, element: payload.element, composition: payload.composition } as any,
+      sigilLookup,
+      undefined,
+      { allowStrokeShortcut: false }
     );
-    
+
     // Only enforce solidity if the user is trying to make the glyph public
     if (payload.isPublic && !solidity.isSolid) {
       return new Response(
@@ -95,6 +130,7 @@ serve(async (req: Request) => {
         }
       );
     }
+
     const { data: tierData, error: tierError } = await supabaseClient
       .from('tiers')
       .select('id')
@@ -108,18 +144,14 @@ serve(async (req: Request) => {
       });
     }
 
-    // 5. Generate UUID for the new glyph to use as filename
-    const newGlyphId = crypto.randomUUID();
-
-    let coverAssetUrl = null;
+    let coverAssetUrl: string | null = existingGlyph.cover_asset ?? null;
     if (payload.coverImageBase64) {
       try {
-        // Remove the data URI prefix if it exists (e.g. "data:image/png;base64,")
         const base64Data = payload.coverImageBase64.replace(/^data:image\/\w+;base64,/, "");
         const imageBytes = decode(base64Data);
-        
-        const filePath = `glyphs/${user.id}/${newGlyphId}.png`;
-        
+
+        const filePath = `glyphs/${user.id}/${payload.id}.png`;
+
         const { error: uploadError } = await supabaseClient.storage
           .from('assets')
           .upload(filePath, imageBytes, {
@@ -140,37 +172,34 @@ serve(async (req: Request) => {
       }
     }
 
-    // 6. Insert the new Glyph securely
-    // (Note: Schema might need to be updated to store is_public, description, element)
-    const { data: newGlyph, error: insertError } = await supabaseClient
+    // 6. Update the existing Glyph securely
+    const { data: updatedGlyph, error: updateError } = await supabaseClient
       .from('glyphs')
-      .insert([
-        {
-          id: newGlyphId,
-          user_id: user.id,
-          name: payload.name,
-          tier_id: tierData.id,
-          composition: payload.composition,
-          description: payload.description,
-          element: payload.element,
-          is_public: payload.isPublic,
-          cover_asset: coverAssetUrl,
-        }
-      ])
+      .update({
+        name: payload.name,
+        tier_id: tierData.id,
+        composition: payload.composition,
+        description: payload.description,
+        element: payload.element,
+        is_public: payload.isPublic,
+        cover_asset: coverAssetUrl,
+      })
+      .eq('id', payload.id)
+      .eq('user_id', user.id)
       .select()
       .single();
 
-    if (insertError) {
-      throw insertError;
+    if (updateError) {
+      throw updateError;
     }
 
-    return new Response(JSON.stringify({ data: newGlyph }), {
+    return new Response(JSON.stringify({ data: updatedGlyph }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     });
 
-  } catch (error) {
-    console.error('Error in save-glyph function:', error);
+  } catch (error: any) {
+    console.error('Error in edit-glyph function:', error);
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,

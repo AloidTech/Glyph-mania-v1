@@ -4,7 +4,7 @@
 			"image": "sigils-atlas.png",
 			"format": "RGBA8888",
 			"size": {
-				"w": 204,
+				"w": 340,
 				"h": 476
 			},
 			"scale": 1,
@@ -94,7 +94,7 @@
 					}
 				},
 				{
-					"filename": "aug-position",
+					"filename": "aug-pos-projection",
 					"rotated": false,
 					"trimmed": false,
 					"sourceSize": {
@@ -115,7 +115,7 @@
 					}
 				},
 				{
-					"filename": "eff-air",
+					"filename": "aug-pos-station",
 					"rotated": false,
 					"trimmed": false,
 					"sourceSize": {
@@ -136,7 +136,7 @@
 					}
 				},
 				{
-					"filename": "eff-earth",
+					"filename": "aug-position",
 					"rotated": false,
 					"trimmed": false,
 					"sourceSize": {
@@ -157,7 +157,7 @@
 					}
 				},
 				{
-					"filename": "eff-fire",
+					"filename": "eff-air",
 					"rotated": false,
 					"trimmed": false,
 					"sourceSize": {
@@ -178,7 +178,7 @@
 					}
 				},
 				{
-					"filename": "eff-water",
+					"filename": "eff-earth",
 					"rotated": false,
 					"trimmed": false,
 					"sourceSize": {
@@ -193,6 +193,48 @@
 					},
 					"frame": {
 						"x": 138,
+						"y": 2,
+						"w": 64,
+						"h": 64
+					}
+				},
+				{
+					"filename": "eff-fire",
+					"rotated": false,
+					"trimmed": false,
+					"sourceSize": {
+						"w": 64,
+						"h": 64
+					},
+					"spriteSourceSize": {
+						"x": 0,
+						"y": 0,
+						"w": 64,
+						"h": 64
+					},
+					"frame": {
+						"x": 206,
+						"y": 2,
+						"w": 64,
+						"h": 64
+					}
+				},
+				{
+					"filename": "eff-water",
+					"rotated": false,
+					"trimmed": false,
+					"sourceSize": {
+						"w": 64,
+						"h": 64
+					},
+					"spriteSourceSize": {
+						"x": 0,
+						"y": 0,
+						"w": 64,
+						"h": 64
+					},
+					"frame": {
+						"x": 274,
 						"y": 2,
 						"w": 64,
 						"h": 64

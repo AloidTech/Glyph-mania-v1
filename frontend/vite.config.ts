@@ -50,9 +50,17 @@ function spriteManifestPlugin(): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react(), spriteManifestPlugin()],
+  resolve: {
+    alias: {
+      '@shared': path.resolve(import.meta.dirname, '../shared/src'),
+    },
+  },
   server: {
     port: 3000,
     open: true,
+    fs: {
+      allow: [path.resolve(import.meta.dirname, '..')],
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:5000',

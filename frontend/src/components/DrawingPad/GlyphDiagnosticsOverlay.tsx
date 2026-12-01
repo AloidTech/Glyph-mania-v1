@@ -190,7 +190,11 @@ export const GlyphDiagnosticsOverlay: React.FC<GlyphDiagnosticsOverlayProps> = (
           if (item.errorType === 'cardinal_too_short') {
             return <ArrowsOutCardinalIcon size={14} weight="bold" color="#f97316" style={{ flexShrink: 0 }} />;
           }
-          if (item.errorType === 'type_mismatch' || item.errorType === 'form_mismatch') {
+          if (
+            item.errorType === 'type_mismatch' ||
+            item.errorType === 'form_mismatch' ||
+            item.errorType === 'position_mismatch'
+          ) {
             return <WarningCircleIcon size={14} weight="fill" color="var(--admin-danger, #ef4444)" style={{ flexShrink: 0 }} />;
           }
           if (item.errorType === 'unrecognized') {

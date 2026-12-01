@@ -588,7 +588,10 @@ export const GlyphSemanticDiagramPopup: React.FC<GlyphSemanticDiagramPopupProps>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 {allSlotErrors.map((err) => {
                   const isAccuracy = err.errorType === 'low_accuracy';
-                  const isMismatch = err.errorType === 'type_mismatch' || err.errorType === 'form_mismatch';
+                  const isMismatch =
+                    err.errorType === 'type_mismatch' ||
+                    err.errorType === 'form_mismatch' ||
+                    err.errorType === 'position_mismatch';
                   const isUnrec = err.errorType === 'unrecognized';
 
                   const badgeColor = isAccuracy ? '#d97706' : isMismatch ? '#dc2626' : isUnrec ? '#2563eb' : '#6b7280';

@@ -32,7 +32,7 @@ export const SigilEffectsModifier: React.FC<SigilEffectsModifierProps> = ({
   disabled = false,
 }) => {
   const getEffectsForElement = useElementsStore((state) => state.getEffectsForElement);
-  const baselineEffects = getEffectsForElement(elementId.toUpperCase());
+  const baselineEffects = elementId.trim() ? getEffectsForElement(elementId.toUpperCase()) : [];
   
   const masterEffects = useEffectsStore((state) => state.effects);
   const loadMasterEffects = useEffectsStore((state) => state.loadEffects);
@@ -112,7 +112,7 @@ export const SigilEffectsModifier: React.FC<SigilEffectsModifierProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
         <label className="admin-label" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
           <SlidersIcon size={16} />
-          Sigil Status Effects (Element & Custom)
+          {elementId.trim() ? 'Sigil Status Effects (Element & Custom)' : 'Extra Form Status Effects'}
         </label>
         <span style={{ fontSize: '0.75rem', color: 'var(--admin-ink-muted)' }}>
           1 tick = 100ms (10Hz)

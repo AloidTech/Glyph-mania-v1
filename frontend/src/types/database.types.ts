@@ -185,38 +185,80 @@ export type Database = {
       }
       sigils: {
         Row: {
+          acceleration_multiplier: number | null
           augmentor_type: Database["public"]["Enums"]["augmentor_kind"] | null
+          base_hit_damage: number
+          base_lifetime_seconds: number | null
           cover_asset: string
           description: string
+          duration_multiplier: number | null
           element: Database["public"]["Enums"]["element_type"] | null
+          element_id: string | null
           form_type: Database["public"]["Enums"]["form_type"] | null
+          hit_damage_multiplier: number | null
           id: string
+          initial_speed_multiplier: number | null
+          interval_multiplier: number | null
           label: string
+          max_speed_multiplier: number | null
+          penetration_count: number | null
+          radius_tiles: number | null
+          shape_type: string | null
+          sigil_type: string
           texture_key: string
+          tick_damage_multiplier: number | null
           tier: number
           type: Database["public"]["Enums"]["sigil_kind"]
         }
         Insert: {
+          acceleration_multiplier?: number | null
           augmentor_type?: Database["public"]["Enums"]["augmentor_kind"] | null
+          base_hit_damage?: number
+          base_lifetime_seconds?: number | null
           cover_asset: string
           description: string
+          duration_multiplier?: number | null
           element?: Database["public"]["Enums"]["element_type"] | null
+          element_id?: string | null
           form_type?: Database["public"]["Enums"]["form_type"] | null
+          hit_damage_multiplier?: number | null
           id?: string
+          initial_speed_multiplier?: number | null
+          interval_multiplier?: number | null
           label: string
+          max_speed_multiplier?: number | null
+          penetration_count?: number | null
+          radius_tiles?: number | null
+          shape_type?: string | null
+          sigil_type: string
           texture_key: string
+          tick_damage_multiplier?: number | null
           tier?: number
           type: Database["public"]["Enums"]["sigil_kind"]
         }
         Update: {
+          acceleration_multiplier?: number | null
           augmentor_type?: Database["public"]["Enums"]["augmentor_kind"] | null
+          base_hit_damage?: number
+          base_lifetime_seconds?: number | null
           cover_asset?: string
           description?: string
+          duration_multiplier?: number | null
           element?: Database["public"]["Enums"]["element_type"] | null
+          element_id?: string | null
           form_type?: Database["public"]["Enums"]["form_type"] | null
+          hit_damage_multiplier?: number | null
           id?: string
+          initial_speed_multiplier?: number | null
+          interval_multiplier?: number | null
           label?: string
+          max_speed_multiplier?: number | null
+          penetration_count?: number | null
+          radius_tiles?: number | null
+          shape_type?: string | null
+          sigil_type?: string
           texture_key?: string
+          tick_damage_multiplier?: number | null
           tier?: number
           type?: Database["public"]["Enums"]["sigil_kind"]
         }

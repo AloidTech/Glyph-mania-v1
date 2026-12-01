@@ -46,7 +46,7 @@ serve(async (req: Request) => {
     // 1. Fetch live sigils catalog from database
     const { data: sigilsData, error: sigilsError } = await supabaseClient
       .from('sigils')
-      .select('id, label, type, augmentor_type, form_type, element');
+      .select('id, label, type, sigil_type, augmentor_type, position_type, form_type, element, element_id');
 
     if (sigilsError) {
       throw new Error(`Failed to load sigils from database: ${sigilsError.message}`);
@@ -58,14 +58,17 @@ serve(async (req: Request) => {
         id: s.id,
         label: s.label,
         type: s.type,
+        sigilType: s.sigil_type,
         augmentorType: s.augmentor_type,
+        positionType: s.position_type,
         formType: s.form_type,
         element: s.element,
+        elementId: s.element_id,
       };
       return acc;
     }, {});
 
-    // 3. Run solidity validation
+    // 3. Run authoritative solidity validation (disable client stroke shortcut)
     const glyphData = {
       id: 'backend-solidity-check',
       tier: payload.tier || 1,
@@ -73,7 +76,9 @@ serve(async (req: Request) => {
       composition: payload.composition,
     };
 
-    const analysis = analyzeSolidity(glyphData as any, sigilLookup, payload.accuracies);
+    const analysis = analyzeSolidity(glyphData as any, sigilLookup, payload.accuracies, {
+      allowStrokeShortcut: false,
+    });
 
     return new Response(JSON.stringify({ data: analysis }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

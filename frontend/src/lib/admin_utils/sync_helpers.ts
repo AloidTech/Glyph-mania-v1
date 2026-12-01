@@ -6,6 +6,7 @@ import { useWorkshopDraftStore } from '../stores/workshop_draft_store';
 
 export interface SyncSigilInput {
   id: string;
+  previousId?: string;
   label: string;
   description?: string;
   tier?: number;
@@ -13,9 +14,24 @@ export interface SyncSigilInput {
   coverAsset?: string;
   textureKey?: string;
   type: 'effector' | 'augmentor';
+  sigilType?: 'effector' | 'form' | 'position';
   element?: any;
+  elementId?: string;
   augmentorType?: any;
+  positionType?: 'projection' | 'station';
   formType?: any;
+  shapeType?: 'SPHERE' | 'RING_VORTEX' | 'LANCE_RAY' | 'WALL';
+  radiusTiles?: number;
+  penetrationCount?: number;
+  hitDamageMultiplier?: number;
+  tickDamageMultiplier?: number;
+  intervalMultiplier?: number;
+  durationMultiplier?: number;
+  initialSpeedMultiplier?: number;
+  accelerationMultiplier?: number;
+  maxSpeedMultiplier?: number;
+  baseLifetimeSeconds?: number;
+  baseHitDamage?: number;
 }
 
 export interface SyncGlyphInput {
@@ -37,21 +53,48 @@ export interface SyncGlyphInput {
 export async function syncSigil(sigil: SyncSigilInput): Promise<boolean> {
   const toastId = toast.loading(`Saving "${sigil.label}" to database…`);
   try {
+    const derivedSigilType =
+      sigil.sigilType || (sigil.type === 'effector' ? 'effector' : sigil.augmentorType === 'position' ? 'position' : 'form');
+
     await createSigilApi({
       id: sigil.id,
+      previous_id: sigil.previousId && sigil.previousId !== sigil.id ? sigil.previousId : undefined,
       label: sigil.label.trim(),
       description: (sigil.description || '').trim(),
       tier: sigil.tier || 1,
       cover_asset: sigil.coverAsset || '/sigils/svg/eff-fire.svg',
       texture_key: sigil.textureKey || sigil.label.toLowerCase().replace(/[^a-z0-9]/g, '-'),
       type: sigil.type,
-      element: sigil.type === 'effector' ? sigil.element : undefined,
-      augmentor_type: sigil.type === 'augmentor' ? sigil.augmentorType : undefined,
-      form_type: sigil.type === 'augmentor' && sigil.augmentorType === 'form' ? sigil.formType : undefined,
+      sigil_type: derivedSigilType,
+      element: derivedSigilType === 'effector' ? (sigil.element || 'fire') : null,
+      element_id: derivedSigilType === 'effector'
+        ? (sigil.elementId || (sigil.element ? String(sigil.element).toUpperCase() : 'FIRE'))
+        : null,
+      augmentor_type: derivedSigilType === 'effector' ? null : derivedSigilType,
+      position_type:
+        derivedSigilType === 'position'
+          ? (sigil.positionType || (`${sigil.id} ${sigil.label}`.toLowerCase().includes('station') ? 'station' : 'projection'))
+          : null,
+      form_type: derivedSigilType === 'form' ? (sigil.formType || 'dash') : null,
+      base_hit_damage: derivedSigilType === 'effector' ? (sigil.baseHitDamage ?? 100) : 100,
+      shape_type: derivedSigilType === 'form' ? (sigil.shapeType ?? null) : null,
+      radius_tiles: derivedSigilType === 'form' ? (sigil.radiusTiles ?? null) : null,
+      penetration_count: derivedSigilType === 'form' ? (sigil.penetrationCount ?? null) : null,
+      hit_damage_multiplier: derivedSigilType === 'form' ? (sigil.hitDamageMultiplier ?? null) : null,
+      tick_damage_multiplier: derivedSigilType === 'form' ? (sigil.tickDamageMultiplier ?? null) : null,
+      interval_multiplier: derivedSigilType === 'form' ? (sigil.intervalMultiplier ?? null) : null,
+      duration_multiplier: derivedSigilType === 'form' ? (sigil.durationMultiplier ?? null) : null,
+      initial_speed_multiplier: derivedSigilType === 'form' ? (sigil.initialSpeedMultiplier ?? null) : null,
+      acceleration_multiplier: derivedSigilType === 'form' ? (sigil.accelerationMultiplier ?? null) : null,
+      max_speed_multiplier: derivedSigilType === 'form' ? (sigil.maxSpeedMultiplier ?? null) : null,
+      base_lifetime_seconds: derivedSigilType === 'form' ? (sigil.baseLifetimeSeconds ?? null) : null,
       coverImageBase64: sigil.coverAsset?.startsWith('data:image') ? sigil.coverAsset : undefined,
     });
 
     // Clear draft from store so unsaved/draft status is cleared
+    if (sigil.previousId && sigil.previousId !== sigil.id) {
+      useAdminSigilsStore.getState().clearDraft(sigil.previousId);
+    }
     useAdminSigilsStore.getState().clearDraft(sigil.id);
 
     // Reload remote sigils so state is updated

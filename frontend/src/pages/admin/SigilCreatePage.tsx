@@ -6,16 +6,22 @@ import { useAdminSigilsStore } from '../../lib/stores/admin_sigils_store';
 import { useTrainingStore } from '../../lib/ml/training_store';
 import { DrawingCanvas, DrawingCanvasRef } from '../../components/DrawingCanvas';
 import { embedDrawing, makeThumb } from '../../lib/ml/embedding_engine';
-import { Element, FormType, AugmentorType, SigilType } from '../../types/glyph_types';
+import { Element, FormType, AugmentorType, PositionType, SigilType } from '../../types/glyph_types';
 import { useElementsStore } from '../../lib/stores/elements_store';
 import { AdminSelect } from '../../components/admin/AdminSelect';
 import { BackgroundRemoverModal } from '../../components/admin/BackgroundRemoverModal';
-import { createSigilApi, saveSigilEffectOverrides } from '../../lib/apis/api';
-import { generateSigilId } from '../../lib/glyph_helpers/sigils';
+import { createSigilApi, syncSigilEffectOverridesForSigil } from '../../lib/apis/api';
+import { generateSigilId, buildStandardSigilId } from '../../lib/glyph_helpers/sigils';
 import { SigilEffectsModifier, EffectOverrideConfig } from '../../components/admin/SigilEffectsModifier';
+import {
+  FormSigilParametersFields,
+  FormSigilParamsState,
+  INITIAL_FORM_PARAMS_UI,
+} from '../../components/admin/FormSigilParametersFields';
 
 export const SigilCreatePage: React.FC = () => {
   const navigate = useNavigate();
+  const sigils = useAdminSigilsStore((state) => state.sigils);
   const addSigil = useAdminSigilsStore((state) => state.addSigil);
   const clearDraft = useAdminSigilsStore((state) => state.clearDraft);
   const loadRemoteSigils = useAdminSigilsStore((state) => state.loadRemoteSigils);
@@ -23,12 +29,16 @@ export const SigilCreatePage: React.FC = () => {
   const elements = useElementsStore((state) => state.elements);
   const drawingRef = useRef<DrawingCanvasRef>(null);
 
+  const [sigilId, setSigilId] = useState('');
+  const [isIdManuallyEdited, setIsIdManuallyEdited] = useState(false);
   const [label, setLabel] = useState('');
   const [sigilType, setSigilType] = useState<SigilType>('effector');
   const [type, setType] = useState<'effector' | 'augmentor'>('effector');
   const [element, setElement] = useState<Element>('fire');
   const [augmentorType, setAugmentorType] = useState<AugmentorType>('form');
+  const [positionType, setPositionType] = useState<PositionType>('projection');
   const [formType, setFormType] = useState<FormType>('dash');
+  const [formParams, setFormParams] = useState<FormSigilParamsState>(INITIAL_FORM_PARAMS_UI);
   const [baseHitDamage, setBaseHitDamage] = useState<number>(100);
   const [tier, setTier] = useState<number>(1);
   const [description, setDescription] = useState('');
@@ -45,12 +55,25 @@ export const SigilCreatePage: React.FC = () => {
     }
   }, [elements.length]);
 
+  useEffect(() => {
+    if (isIdManuallyEdited) return;
+    if (!label.trim()) {
+      setSigilId('');
+      return;
+    }
+    const derivedType = sigilType === 'effector' ? 'effector' : 'augmentor';
+    const derivedAugType = sigilType === 'position' ? 'position' : sigilType === 'form' ? 'form' : undefined;
+    setSigilId(buildStandardSigilId(label.trim(), derivedType, derivedAugType, { stable: true }));
+  }, [label, sigilType, isIdManuallyEdited]);
+
   const sampleSvgs = [
     { label: 'Fire Effector', path: '/sigils/svg/eff-fire.svg' },
     { label: 'Water Effector', path: '/sigils/svg/eff-water.svg' },
     { label: 'Earth Effector', path: '/sigils/svg/eff-earth.svg' },
     { label: 'Air Effector', path: '/sigils/svg/eff-air.svg' },
-    { label: 'Position Augmentor', path: '/sigils/svg/aug-position.svg' },
+    { label: 'Projection Position', path: '/sigils/svg/aug-pos-projection.svg' },
+    { label: 'Station Position', path: '/sigils/svg/aug-pos-station.svg' },
+    { label: 'Position Augmentor (Legacy)', path: '/sigils/svg/aug-position.svg' },
     { label: 'Dash Form', path: '/sigils/svg/aug-form-dash.svg' },
     { label: 'Whirl Form', path: '/sigils/svg/aug-form-whirl.svg' },
     { label: 'Condense Form', path: '/sigils/svg/aug-form-condense.svg' },
@@ -85,23 +108,29 @@ export const SigilCreatePage: React.FC = () => {
       return;
     }
 
+    const derivedType: 'effector' | 'augmentor' = sigilType === 'effector' ? 'effector' : 'augmentor';
+    const derivedAugType: AugmentorType | undefined = sigilType === 'position' ? 'position' : sigilType === 'form' ? 'form' : undefined;
+    const finalId = sigilId.trim() || generateSigilId(label.trim(), derivedType, derivedAugType);
+
+    if (sigils.some((s) => s.id === finalId)) {
+      toast.error(`A sigil with ID "${finalId}" already exists.`);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      const derivedType: 'effector' | 'augmentor' = sigilType === 'effector' ? 'effector' : 'augmentor';
-      const derivedAugType: AugmentorType | undefined = sigilType === 'position' ? 'position' : sigilType === 'form' ? 'form' : undefined;
-
-      const generatedId = generateSigilId(label.trim(), derivedType, derivedAugType);
-
       const newSigil = addSigil({
-        id: generatedId,
+        id: finalId,
         label: label.trim(),
         type: derivedType,
         sigilType,
         element: sigilType === 'effector' ? element : undefined,
         elementId: sigilType === 'effector' ? element.toUpperCase() : undefined,
         augmentorType: derivedAugType,
+        positionType: sigilType === 'position' ? positionType : undefined,
         formType: sigilType === 'form' ? formType : undefined,
+        ...(sigilType === 'form' ? formParams : {}),
         baseHitDamage: sigilType === 'effector' ? baseHitDamage : undefined,
         tier,
         description: description.trim(),
@@ -111,7 +140,7 @@ export const SigilCreatePage: React.FC = () => {
       // Attempt to save to database via Edge Function
       try {
         await createSigilApi({
-          id: generatedId,
+          id: finalId,
           label: label.trim(),
           description: description.trim(),
           tier,
@@ -119,19 +148,32 @@ export const SigilCreatePage: React.FC = () => {
           texture_key: label.toLowerCase().replace(/[^a-z0-9]/g, '-'),
           type: derivedType,
           sigil_type: sigilType,
-          element: sigilType === 'effector' ? element : undefined,
-          element_id: sigilType === 'effector' ? element.toUpperCase() : undefined,
-          base_hit_damage: sigilType === 'effector' ? baseHitDamage : undefined,
-          augmentor_type: derivedAugType,
-          form_type: sigilType === 'form' ? formType : undefined,
+          element: sigilType === 'effector' ? element : null,
+          element_id: sigilType === 'effector' ? element.toUpperCase() : null,
+          base_hit_damage: sigilType === 'effector' ? baseHitDamage : 100,
+          augmentor_type: derivedAugType ?? null,
+          position_type: sigilType === 'position' ? positionType : null,
+          form_type: sigilType === 'form' ? formType : null,
+          shape_type: sigilType === 'form' ? formParams.shapeType : null,
+          radius_tiles: sigilType === 'form' ? formParams.radiusTiles : null,
+          penetration_count: sigilType === 'form' ? formParams.penetrationCount : null,
+          hit_damage_multiplier: sigilType === 'form' ? formParams.hitDamageMultiplier : null,
+          tick_damage_multiplier: sigilType === 'form' ? formParams.tickDamageMultiplier : null,
+          interval_multiplier: sigilType === 'form' ? formParams.intervalMultiplier : null,
+          duration_multiplier: sigilType === 'form' ? formParams.durationMultiplier : null,
+          initial_speed_multiplier: sigilType === 'form' ? formParams.initialSpeedMultiplier : null,
+          acceleration_multiplier: sigilType === 'form' ? formParams.accelerationMultiplier : null,
+          max_speed_multiplier: sigilType === 'form' ? formParams.maxSpeedMultiplier : null,
+          base_lifetime_seconds: sigilType === 'form' ? formParams.baseLifetimeSeconds : null,
+          coverImageBase64: coverAsset.startsWith('data:image') ? coverAsset : undefined,
         });
         clearDraft(newSigil.id);
         await loadRemoteSigils();
 
-        // Save effect overrides if effector sigil
-        if (sigilType === 'effector') {
+        // Save effect overrides if effector or form sigil
+        if (sigilType === 'effector' || sigilType === 'form') {
           const overridesList = Object.values(effectOverrides).map((ov) => ({
-            sigilId: generatedId,
+            sigilId: finalId,
             effectType: ov.effectType,
             tickDamageMult: ov.tickDamageMult,
             durationTicksOverride: ov.durationTicksOverride,
@@ -140,7 +182,7 @@ export const SigilCreatePage: React.FC = () => {
           }));
           if (overridesList.length > 0) {
             try {
-              await saveSigilEffectOverrides(overridesList);
+              await syncSigilEffectOverridesForSigil(finalId, overridesList);
             } catch (ovErr) {
               console.warn('Failed to save effect overrides:', ovErr);
             }
@@ -222,6 +264,26 @@ export const SigilCreatePage: React.FC = () => {
                   placeholder="e.g. Solar Flare, Nova, Frost Vortex"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-label" htmlFor="sigil-id">
+                  Sigil ID *
+                </label>
+                <input
+                  id="sigil-id"
+                  type="text"
+                  className="admin-input"
+                  style={{ fontFamily: 'var(--font-mono, monospace)' }}
+                  placeholder="e.g. eff-solar-flare"
+                  value={sigilId}
+                  onChange={(e) => {
+                    const cleaned = e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+                    setSigilId(cleaned);
+                    setIsIdManuallyEdited(cleaned.length > 0);
+                  }}
                   required
                 />
               </div>
@@ -317,19 +379,61 @@ export const SigilCreatePage: React.FC = () => {
               )}
 
               {sigilType === 'form' && (
+                <>
+                  <div className="admin-form-group">
+                    <label className="admin-label" htmlFor="sigil-form-type">
+                      Form Geometry Type
+                    </label>
+                    <AdminSelect
+                      id="sigil-form-type"
+                      value={formType}
+                      onChange={(val) => setFormType(val as FormType)}
+                      options={[
+                        { value: 'dash', label: 'Dash (Linear)' },
+                        { value: 'whirl', label: 'Whirl (Rotational)' },
+                        { value: 'condense', label: 'Condense (Burst)' },
+                        { value: 'compress', label: 'Compress (Heavy Impact)' },
+                      ]}
+                    />
+                  </div>
+
+                  <FormSigilParametersFields
+                    value={formParams}
+                    onChange={setFormParams}
+                    disabled={isSubmitting}
+                  />
+
+                  <SigilEffectsModifier
+                    elementId=""
+                    overrides={effectOverrides}
+                    onChange={setEffectOverrides}
+                    disabled={isSubmitting}
+                  />
+                </>
+              )}
+
+              {sigilType === 'position' && (
                 <div className="admin-form-group">
-                  <label className="admin-label" htmlFor="sigil-form-type">
-                    Form Geometry Type
+                  <label className="admin-label" htmlFor="sigil-position-type">
+                    Position Behavior Type
                   </label>
                   <AdminSelect
-                    id="sigil-form-type"
-                    value={formType}
-                    onChange={(val) => setFormType(val as FormType)}
+                    id="sigil-position-type"
+                    value={positionType}
+                    onChange={(val) => {
+                      const nextPos = val as PositionType;
+                      setPositionType(nextPos);
+                      if (coverAsset === '/sigils/svg/eff-fire.svg' || coverAsset.startsWith('/sigils/svg/aug-pos')) {
+                        setCoverAsset(
+                          nextPos === 'station'
+                            ? '/sigils/svg/aug-pos-station.svg'
+                            : '/sigils/svg/aug-pos-projection.svg'
+                        );
+                      }
+                    }}
                     options={[
-                      { value: 'dash', label: 'Dash (Linear)' },
-                      { value: 'whirl', label: 'Whirl (Rotational)' },
-                      { value: 'condense', label: 'Condense (Burst)' },
-                      { value: 'compress', label: 'Compress (Heavy Impact)' },
+                      { value: 'projection', label: 'Projection (Linear Projectile)' },
+                      { value: 'station', label: 'Station (Stationary Manifestation)' },
                     ]}
                   />
                 </div>

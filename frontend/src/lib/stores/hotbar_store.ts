@@ -56,14 +56,19 @@ const createStarterSlots = (): HotbarSlot[] => {
   return slots;
 };
 
-/** Ensures persisted/legacy data is always exactly HOTBAR_SLOT_COUNT valid slots. */
+/** Ensures persisted/legacy data is always exactly HOTBAR_SLOT_COUNT valid slots and strips removed starter-* glyphs. */
 const normalizeSlots = (slots: unknown): HotbarSlot[] => {
   const result = createEmptySlots();
   if (!Array.isArray(slots)) return result;
   for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
     const s = slots[i] as HotbarSlot | undefined;
-    if (s?.kind === 'glyph' && s.glyph) result[i] = s;
-    else if (s?.kind === 'draft' && s.draft) result[i] = s;
+    if (s?.kind === 'glyph' && s.glyph) {
+      if (typeof s.glyph.id === 'string' && s.glyph.id.startsWith('starter-')) continue;
+      result[i] = s;
+    } else if (s?.kind === 'draft' && s.draft) {
+      if (typeof s.draft.sourceGlyph?.id === 'string' && s.draft.sourceGlyph.id.startsWith('starter-')) continue;
+      result[i] = s;
+    }
   }
   return result;
 };
@@ -182,9 +187,16 @@ export const useHotbarStore = create<HotbarState>()(
     },
     {
       name: 'glyph-hotbar-slots',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({ slots: state.slots, activeIndex: state.activeIndex }),
+      migrate: (persistedState: any) => {
+        const p = (persistedState ?? {}) as Partial<Pick<HotbarState, 'slots' | 'activeIndex'>>;
+        return {
+          slots: normalizeSlots(p.slots),
+          activeIndex: typeof p.activeIndex === 'number' ? clampIndex(p.activeIndex) : 0,
+        };
+      },
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Pick<HotbarState, 'slots' | 'activeIndex'>>;
         return {

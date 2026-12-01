@@ -6,6 +6,7 @@ import type { AdminGlyphItem } from '../stores/admin_glyphs_store';
 import type { ElementItem, ElementEffectItem } from '../stores/elements_store';
 import type { TrainingExample } from '../../types/training_types';
 import type { EffectDefinition } from '../../types/phenomenon_types';
+import type { PhenomenonShapeType } from '../../types/glyph_types';
 
 const API_BASE = '/api';
 
@@ -62,8 +63,20 @@ export interface CreateSigilPayload {
   element?: string | null;
   element_id?: string | null;
   augmentor_type?: 'position' | 'form' | null;
+  position_type?: 'projection' | 'station' | null;
   form_type?: string | null;
   base_hit_damage?: number | null;
+  shape_type?: PhenomenonShapeType | null;
+  radius_tiles?: number | null;
+  penetration_count?: number | null;
+  hit_damage_multiplier?: number | null;
+  tick_damage_multiplier?: number | null;
+  interval_multiplier?: number | null;
+  duration_multiplier?: number | null;
+  initial_speed_multiplier?: number | null;
+  acceleration_multiplier?: number | null;
+  max_speed_multiplier?: number | null;
+  base_lifetime_seconds?: number | null;
   coverImageBase64?: string;
 }
 
@@ -83,6 +96,7 @@ export interface BackendSolidityResponse {
   };
   reasons: string[];
   formType: string | null;
+  positionType?: string | null;
   lowAccuracySlots: string[];
   accuracies: Record<string, number>;
   slotErrors: Record<string, Array<{ type: string; message: string }>>;
@@ -234,10 +248,25 @@ async function saveSigilDirect(payload: CreateSigilPayload) {
     type: derivedType,
     element: normalizedElement,
     augmentor_type: derivedSigilType === 'effector' ? null : derivedSigilType,
+    position_type:
+      derivedSigilType === 'position'
+        ? (payload.position_type || (sigilId.includes('station') || cleanLabel.includes('station') ? 'station' : 'projection'))
+        : null,
     form_type: derivedSigilType === 'form' ? (payload.form_type || 'dash') : null,
     sigil_type: derivedSigilType,
     element_id: normalizedElementId,
     base_hit_damage: payload.base_hit_damage ?? 100,
+    shape_type: derivedSigilType === 'form' ? (payload.shape_type ?? null) : null,
+    radius_tiles: derivedSigilType === 'form' ? (payload.radius_tiles ?? null) : null,
+    penetration_count: derivedSigilType === 'form' ? (payload.penetration_count ?? null) : null,
+    hit_damage_multiplier: derivedSigilType === 'form' ? (payload.hit_damage_multiplier ?? null) : null,
+    tick_damage_multiplier: derivedSigilType === 'form' ? (payload.tick_damage_multiplier ?? null) : null,
+    interval_multiplier: derivedSigilType === 'form' ? (payload.interval_multiplier ?? null) : null,
+    duration_multiplier: derivedSigilType === 'form' ? (payload.duration_multiplier ?? null) : null,
+    initial_speed_multiplier: derivedSigilType === 'form' ? (payload.initial_speed_multiplier ?? null) : null,
+    acceleration_multiplier: derivedSigilType === 'form' ? (payload.acceleration_multiplier ?? null) : null,
+    max_speed_multiplier: derivedSigilType === 'form' ? (payload.max_speed_multiplier ?? null) : null,
+    base_lifetime_seconds: derivedSigilType === 'form' ? (payload.base_lifetime_seconds ?? null) : null,
   };
 
   if (previousId && previousId !== sigilId) {
@@ -349,23 +378,43 @@ export async function fetchRemoteSigils(): Promise<AdminSigilItem[]> {
     throw new Error('Sigils query returned no data — database may be unreachable.');
   }
 
-  return data.map((row: any) => ({
-    id: row.id,
-    label: row.label,
-    type: row.type,
-    sigilType: row.sigil_type,
-    element: row.element,
-    elementId: row.element_id,
-    augmentorType: row.augmentor_type,
-    formType: row.form_type,
-    tier: row.tier || 1,
-    description: row.description || '',
-    coverAsset: row.cover_asset || '/sigils/svg/eff-fire.svg',
-    textureKey: row.texture_key,
-    baseHitDamage: row.base_hit_damage ?? 100,
-    createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
-    updatedAt: row.updated_at ? new Date(row.updated_at).getTime() : Date.now(),
-  }));
+  return data.map((row: any) => {
+    const isPosition = row.sigil_type === 'position' || row.augmentor_type === 'position';
+    const inferredPosType =
+      row.position_type ||
+      (isPosition
+        ? (`${row.id ?? ''} ${row.label ?? ''}`.toLowerCase().includes('station') ? 'station' : 'projection')
+        : undefined);
+    return {
+      id: row.id,
+      label: row.label,
+      type: row.type,
+      sigilType: row.sigil_type,
+      element: row.element,
+      elementId: row.element_id,
+      augmentorType: row.augmentor_type,
+      positionType: inferredPosType,
+      formType: row.form_type,
+      shapeType: row.shape_type ?? undefined,
+      radiusTiles: row.radius_tiles !== null && row.radius_tiles !== undefined ? Number(row.radius_tiles) : undefined,
+      penetrationCount: row.penetration_count !== null && row.penetration_count !== undefined ? Number(row.penetration_count) : undefined,
+      hitDamageMultiplier: row.hit_damage_multiplier !== null && row.hit_damage_multiplier !== undefined ? Number(row.hit_damage_multiplier) : undefined,
+      tickDamageMultiplier: row.tick_damage_multiplier !== null && row.tick_damage_multiplier !== undefined ? Number(row.tick_damage_multiplier) : undefined,
+      intervalMultiplier: row.interval_multiplier !== null && row.interval_multiplier !== undefined ? Number(row.interval_multiplier) : undefined,
+      durationMultiplier: row.duration_multiplier !== null && row.duration_multiplier !== undefined ? Number(row.duration_multiplier) : undefined,
+      initialSpeedMultiplier: row.initial_speed_multiplier !== null && row.initial_speed_multiplier !== undefined ? Number(row.initial_speed_multiplier) : undefined,
+      accelerationMultiplier: row.acceleration_multiplier !== null && row.acceleration_multiplier !== undefined ? Number(row.acceleration_multiplier) : undefined,
+      maxSpeedMultiplier: row.max_speed_multiplier !== null && row.max_speed_multiplier !== undefined ? Number(row.max_speed_multiplier) : undefined,
+      baseLifetimeSeconds: row.base_lifetime_seconds !== null && row.base_lifetime_seconds !== undefined ? Number(row.base_lifetime_seconds) : undefined,
+      tier: row.tier || 1,
+      description: row.description || '',
+      coverAsset: row.cover_asset || '/sigils/svg/eff-fire.svg',
+      textureKey: row.texture_key,
+      baseHitDamage: row.base_hit_damage ?? 100,
+      createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+      updatedAt: row.updated_at ? new Date(row.updated_at).getTime() : Date.now(),
+    };
+  });
 }
 
 /**
@@ -423,35 +472,6 @@ export async function fetchRemoteGlyphs(): Promise<AdminGlyphItem[]> {
   }));
 }
 
-export const DEFAULT_STARTER_ELEMENTS: ElementItem[] = [
-  { id: 'FIRE', label: 'Fire', primaryColor: '#ef4444', secondaryColor: '#f97316', particleVfxKey: 'fire_particles', baseHitDamage: 100 },
-  { id: 'WATER', label: 'Water', primaryColor: '#0077be', secondaryColor: '#0066aa', particleVfxKey: 'water_particles', baseHitDamage: 80 },
-  { id: 'EARTH', label: 'Earth', primaryColor: '#784421', secondaryColor: '#8b5a2b', particleVfxKey: 'earth_particles', baseHitDamage: 120 },
-  { id: 'AIR', label: 'Air', primaryColor: '#d8efff', secondaryColor: '#e0f2fe', particleVfxKey: 'air_particles', baseHitDamage: 60 },
-];
-
-export const DEFAULT_STARTER_EFFECTS: ElementEffectItem[] = [
-  // FIRE
-  { id: 1, elementId: 'FIRE', effectType: 'BURNING', baseTickDamage: 12, intervalTicks: 5, durationTicks: 40, baseMagnitude: null },
-  { id: 2, elementId: 'FIRE', effectType: 'IGNITE', baseTickDamage: 25, intervalTicks: 3, durationTicks: 15, baseMagnitude: null },
-  { id: 3, elementId: 'FIRE', effectType: 'MELT_ARMOR', baseTickDamage: 0, intervalTicks: 10, durationTicks: 60, baseMagnitude: 0.20 },
-  // WATER
-  { id: 4, elementId: 'WATER', effectType: 'SLOW', baseTickDamage: 0, intervalTicks: 5, durationTicks: 30, baseMagnitude: 0.35 },
-  { id: 5, elementId: 'WATER', effectType: 'CHILL', baseTickDamage: 6, intervalTicks: 8, durationTicks: 30, baseMagnitude: 0.15 },
-  { id: 6, elementId: 'WATER', effectType: 'DRENCH', baseTickDamage: 0, intervalTicks: 10, durationTicks: 50, baseMagnitude: 0.25 },
-  { id: 7, elementId: 'WATER', effectType: 'FREEZE', baseTickDamage: 0, intervalTicks: 1, durationTicks: 20, baseMagnitude: 1.00 },
-  // EARTH
-  { id: 8, elementId: 'EARTH', effectType: 'STAGGER', baseTickDamage: 0, intervalTicks: 1, durationTicks: 5, baseMagnitude: 0.80 },
-  { id: 9, elementId: 'EARTH', effectType: 'CRUSH', baseTickDamage: 18, intervalTicks: 6, durationTicks: 24, baseMagnitude: null },
-  { id: 10, elementId: 'EARTH', effectType: 'PETRIFY', baseTickDamage: 0, intervalTicks: 1, durationTicks: 25, baseMagnitude: 1.00 },
-  { id: 11, elementId: 'EARTH', effectType: 'TREMOR', baseTickDamage: 5, intervalTicks: 4, durationTicks: 20, baseMagnitude: 0.20 },
-  // AIR
-  { id: 12, elementId: 'AIR', effectType: 'KNOCKBACK', baseTickDamage: 0, intervalTicks: 1, durationTicks: 3, baseMagnitude: 0.60 },
-  { id: 13, elementId: 'AIR', effectType: 'BLEED_LACERATE', baseTickDamage: 10, intervalTicks: 3, durationTicks: 30, baseMagnitude: null },
-  { id: 14, elementId: 'AIR', effectType: 'VORTEX_PULL', baseTickDamage: 0, intervalTicks: 2, durationTicks: 20, baseMagnitude: 0.40 },
-  { id: 15, elementId: 'AIR', effectType: 'SILENCE_DISRUPT', baseTickDamage: 0, intervalTicks: 5, durationTicks: 20, baseMagnitude: null },
-];
-
 export interface SigilEffectOverride {
   sigilId: string;
   effectType: string;
@@ -462,47 +482,44 @@ export interface SigilEffectOverride {
 }
 
 /**
- * Fetches elements and their effects from Supabase with starter defaults fallback.
+ * Fetches elements and their effects from Supabase. Throws if the database is unreachable or empty.
  */
 export async function fetchElements(): Promise<{ elements: ElementItem[]; effects: ElementEffectItem[] }> {
-  try {
-    const [elementsRes, effectsRes] = await Promise.all([
-      supabase.from('elements').select('*').order('id', { ascending: true }),
-      supabase.from('element_effects').select('*').order('id', { ascending: true }),
-    ]);
+  const [elementsRes, effectsRes] = await Promise.all([
+    supabase.from('elements').select('*').order('id', { ascending: true }),
+    supabase.from('element_effects').select('*').order('id', { ascending: true }),
+  ]);
 
-    if (elementsRes.error || !elementsRes.data || elementsRes.data.length === 0) {
-      console.warn('[api] Elements table empty or unreachable, using starter defaults.');
-      return { elements: DEFAULT_STARTER_ELEMENTS, effects: DEFAULT_STARTER_EFFECTS };
-    }
-
-    const elements: ElementItem[] = elementsRes.data.map((row: any) => ({
-      id: row.id,
-      label: row.label,
-      primaryColor: row.primary_color,
-      secondaryColor: row.secondary_color,
-      particleVfxKey: row.particle_vfx_key,
-      baseHitDamage: row.base_hit_damage,
-    }));
-
-    const rawEffects = effectsRes.data || [];
-    const effects: ElementEffectItem[] = rawEffects.length > 0
-      ? rawEffects.map((row: any) => ({
-          id: row.id,
-          elementId: row.element_id,
-          effectType: row.effect_type,
-          baseTickDamage: row.base_tick_damage,
-          intervalTicks: row.interval_ticks,
-          durationTicks: row.duration_ticks,
-          baseMagnitude: row.base_magnitude,
-        }))
-      : DEFAULT_STARTER_EFFECTS;
-
-    return { elements, effects };
-  } catch (err) {
-    console.warn('[api] Error fetching elements from Supabase, using starter defaults:', err);
-    return { elements: DEFAULT_STARTER_ELEMENTS, effects: DEFAULT_STARTER_EFFECTS };
+  if (elementsRes.error) {
+    throw new Error(`[api] Failed to fetch elements from Supabase: ${elementsRes.error.message}`);
   }
+  if (!elementsRes.data || elementsRes.data.length === 0) {
+    throw new Error('[api] Elements table is empty in Supabase.');
+  }
+  if (effectsRes.error) {
+    throw new Error(`[api] Failed to fetch element_effects from Supabase: ${effectsRes.error.message}`);
+  }
+
+  const elements: ElementItem[] = elementsRes.data.map((row: any) => ({
+    id: row.id,
+    label: row.label,
+    primaryColor: row.primary_color,
+    secondaryColor: row.secondary_color,
+    particleVfxKey: row.particle_vfx_key,
+    baseHitDamage: row.base_hit_damage,
+  }));
+
+  const effects: ElementEffectItem[] = (effectsRes.data || []).map((row: any) => ({
+    id: row.id,
+    elementId: row.element_id,
+    effectType: row.effect_type,
+    baseTickDamage: row.base_tick_damage,
+    intervalTicks: row.interval_ticks,
+    durationTicks: row.duration_ticks,
+    baseMagnitude: row.base_magnitude,
+  }));
+
+  return { elements, effects };
 }
 
 /**
@@ -530,6 +547,61 @@ export async function fetchSigilEffectOverrides(sigilId: string): Promise<SigilE
     }));
   } catch {
     return [];
+  }
+}
+
+/**
+ * Fetches all sigil effect overrides across all sigils (grouped by sigilId).
+ */
+export async function fetchAllSigilEffectOverrides(): Promise<Record<string, SigilEffectOverride[]>> {
+  try {
+    const { data, error } = await supabase
+      .from('sigil_effect_overrides')
+      .select('*');
+
+    if (error) {
+      console.warn('[api] fetchAllSigilEffectOverrides error:', error);
+      return {};
+    }
+
+    const grouped: Record<string, SigilEffectOverride[]> = {};
+    for (const row of data || []) {
+      const ov: SigilEffectOverride = {
+        sigilId: row.sigil_id,
+        effectType: row.effect_type,
+        tickDamageMult: Number(row.tick_damage_mult ?? 1.0),
+        durationTicksOverride: row.duration_ticks_override ?? null,
+        intervalTicksOverride: row.interval_ticks_override ?? null,
+        isExcluded: Boolean(row.is_excluded),
+      };
+      if (!grouped[ov.sigilId]) grouped[ov.sigilId] = [];
+      grouped[ov.sigilId].push(ov);
+    }
+    return grouped;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Replaces all sigil effect overrides for a given sigil (deletes removed ones, upserts active ones).
+ */
+export async function syncSigilEffectOverridesForSigil(
+  sigilId: string,
+  overrides: SigilEffectOverride[]
+): Promise<void> {
+  const { error: delErr } = await supabase
+    .from('sigil_effect_overrides')
+    .delete()
+    .eq('sigil_id', sigilId);
+
+  if (delErr) {
+    console.error('[api] syncSigilEffectOverridesForSigil delete error:', delErr);
+    throw delErr;
+  }
+
+  if (overrides.length > 0) {
+    await saveSigilEffectOverrides(overrides);
   }
 }
 

@@ -328,7 +328,11 @@ export class SideTrainingDummy extends Phaser.GameObjects.Container implements C
     const floorY = this.baseY;
     this.x += vxPx * dtSec;
     this.y = Math.min(floorY, this.y + vyPx * dtSec); // never pushed below the floor
-    (this.body as Phaser.Physics.Arcade.StaticBody | null)?.updateFromGameObject();
+    const body = this.body as Phaser.Physics.Arcade.StaticBody | null;
+    if (body) {
+      body.position.set(this.x + body.offset.x, this.y + body.offset.y);
+      body.updateCenter();
+    }
   }
 
   public flashOnHit(color: number = 0xffffff): void {

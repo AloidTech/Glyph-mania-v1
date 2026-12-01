@@ -45,6 +45,7 @@ export interface DrawingCanvasProps {
   backgroundImage?: string;
   smoothing?: number;
   adaptiveStroke?: boolean;
+  shortcutsEnabled?: boolean;
   style?: React.CSSProperties;
 }
 
@@ -63,7 +64,7 @@ const defaultToolBar: Array<ToolBarItemRef> = [
   { icon: TrashIcon, name: 'Clear', position: 5, keybind: 'c' },
 ];
 
-interface TooltipProps {
+export interface TooltipProps {
   name: string;
   keybind?: string;
   description?: string;
@@ -71,7 +72,7 @@ interface TooltipProps {
   children: React.ReactNode;
 }
 
-const Tooltip: React.FC<TooltipProps> = ({ name, keybind, description, hideShortcut, children }) => {
+export const Tooltip: React.FC<TooltipProps> = ({ name, keybind, description, hideShortcut, children }) => {
   const isMobile = useIsMobile();
   const shouldHideShortcut = hideShortcut ?? isMobile;
 
@@ -227,6 +228,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
       backgroundImage,
       smoothing = 0.88,
       adaptiveStroke = true,
+      shortcutsEnabled = true,
       style,
     },
     ref
@@ -584,6 +586,8 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
 
     // Keyboard shortcuts
     useEffect(() => {
+      if (!shortcutsEnabled) return;
+
       const handleKeyDown = (e: KeyboardEvent) => {
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
@@ -611,7 +615,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
 
       window.addEventListener('keydown', handleKeyDown);
       return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [undo, redo, clear]);
+    }, [undo, redo, clear, shortcutsEnabled]);
 
     const loadStrokes = useCallback(
       (strokesToLoad: StrokeData[], autoCenter = true) => {

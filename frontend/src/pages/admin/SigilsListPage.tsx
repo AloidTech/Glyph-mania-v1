@@ -199,7 +199,8 @@ export const SigilsListPage: React.FC = () => {
                           `Effector · ${(sigil.elementId || sigil.element || 'core').charAt(0).toUpperCase() + (sigil.elementId || sigil.element || 'core').slice(1).toLowerCase()}`}
                         {getSigilCategory(sigil) === 'form' &&
                           `Form · ${(sigil.formType || 'dash').charAt(0).toUpperCase() + (sigil.formType || 'dash').slice(1)}`}
-                        {getSigilCategory(sigil) === 'position' && 'Position · Anchor'}
+                        {getSigilCategory(sigil) === 'position' &&
+                          `Position · ${(sigil.positionType === 'station' || `${sigil.id} ${sigil.label}`.toLowerCase().includes('station')) ? 'Station' : 'Projection'}`}
                       </span>
                     </div>
 

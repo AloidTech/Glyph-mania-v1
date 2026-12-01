@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-  <!-- Left Flame Lick (Six) -->
-  <path d="M 22 24 C 15 24, 14 34, 14 40 C 14 46, 22 46, 22 41 C 22 37, 18 36, 18 39" />
-  
-  <!-- Middle Flame Lick (Long S) -->
-  <path d="M 34 14 C 28 14, 25 22, 28 30 C 31 38, 36 38, 35 44 C 34 49, 29 50, 26 49" />
-  
-  <!-- Right Flame Lick (Six) -->
-  <path d="M 48 24 C 41 24, 40 34, 40 40 C 40 46, 48 46, 48 41 C 48 37, 44 36, 44 39" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+<!-- Tall central curving flame peak sweeping right into the V-valley -->
+  <path d="M 111 36 C 149 46, 181 94, 169 144" />
+  <path d="M 111 36 C 128 64, 126 96, 107 118" />
+  <!-- Left outer flame lick curving down into bottom-left coil -->
+  <path d="M 88 80 C 48 104, 38 148, 43 180 C 48 212, 82 222, 108 218 C 129 214, 134 192, 120 179 C 107 167, 86 170, 82 183" />
+  <path d="M 88 80 C 74 96, 70 114, 73 130" />
+  <!-- Right flame lick peaking up-right and sweeping around bottom-right -->
+  <path d="M 164 148 L 198 92 C 216 124, 214 166, 190 194 C 171 213, 152 219, 138 220" />
 </svg>

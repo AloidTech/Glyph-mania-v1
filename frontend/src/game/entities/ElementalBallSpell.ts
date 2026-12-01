@@ -73,7 +73,7 @@ function getElementVisuals(element: string, baseColor: number): ElementVisualCon
       auraAlpha: 0.55,
       coreColor: 0xffffff,
       coreAlpha: 0.95,
-      particleTint: 0xd8efff,
+      particleTint: 0xe0e3e5,
       particleScale: { start: 0.45, end: 0 },
       particleSpeed: 52,
       particleLifespan: 280,
@@ -122,19 +122,28 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
   public readonly phenomenon?: BasePhenomenon;
   protected visuals: ElementVisualConfig;
   private particles?: Phaser.GameObjects.Particles.ParticleEmitter;
-  private collider?: Phaser.Physics.Arcade.Collider;
   private targetCollider?: Phaser.Physics.Arcade.Collider;
+  private floorCollider?: Phaser.Physics.Arcade.Collider;
+  private worldBoundsHandler?: (body: Phaser.Physics.Arcade.Body) => void;
   private isDestroyed: boolean = false;
-  private onWorldBoundsListener?: (hitBody: Phaser.Physics.Arcade.Body) => void;
   private lastHitTimeByTarget: Map<any, number> = new Map();
   private pulseTimerEvent?: Phaser.Time.TimerEvent;
+  private lifespanTimerEvent?: Phaser.Time.TimerEvent;
   private trailGraphics?: Phaser.GameObjects.Graphics;
   private motionOutlineGraphics?: Phaser.GameObjects.Graphics;
+  private liveTimerGraphics?: Phaser.GameObjects.Graphics;
+  private liveTimerText?: Phaser.GameObjects.Text;
+  private readonly totalLifespanMs: number;
+  private readonly expiresAtMs: number;
   private trailPositions: Array<{ x: number; y: number }> = [];
   private readonly isStationarySpell: boolean;
   private readonly spellShapeType: 'SPHERE' | 'RING_VORTEX' | 'LANCE_RAY' | 'WALL';
   private readonly spellRadius: number;
   private readonly travelAngleRad: number;
+  private currentSpeedPx: number = 0;
+  private maxSpeedPx: number = 0;
+  private accelPxPerSec2: number = 0;
+  private lastPostUpdateTimeMs: number = 0;
 
   constructor(scene: Phaser.Scene, config: ElementalBallSpellConfig) {
     super(scene, config.x, config.y);
@@ -148,6 +157,15 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
     const behaviorVariant = isStationary ? 'stationary' : 'projectile';
     this.isStationarySpell = isStationary;
     this.spellShapeType = shapeType;
+
+    if (!isStationary && this.phenomenon?.movementState.type === 'LINEAR_PROJECTILE') {
+      const m = this.phenomenon.movementState;
+      this.currentSpeedPx = Math.hypot(config.vx, config.vy);
+      this.maxSpeedPx =
+        m.maxSpeedTiles !== undefined ? tilesToPx(m.maxSpeedTiles) : this.currentSpeedPx;
+      this.accelPxPerSec2 =
+        m.accelerationTilesPerSec2 !== undefined ? tilesToPx(m.accelerationTilesPerSec2) : 0;
+    }
 
     const defaultAngle = getDefaultProjectileAngleRad();
     const hasVelocity = Math.hypot(config.vx, config.vy) > 1e-3;
@@ -282,29 +300,45 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
       this.trailGraphics.setDepth(19);
       this.trailGraphics.setBlendMode(Phaser.BlendModes.ADD);
       this.trailPositions.push({ x: config.x, y: config.y });
-
-      scene.events.on('postupdate', this.handlePostUpdate, this);
     }
+
+    // Live countdown timer HUD (upright world-space bar + seconds label)
+    const lifespanMs =
+      this.phenomenon
+        ? this.phenomenon.blueprint.lifetimeTicks * 100
+        : (config.lifespan ?? 2500);
+    this.totalLifespanMs = Math.max(100, lifespanMs);
+    this.expiresAtMs = (scene.time?.now ?? Date.now()) + this.totalLifespanMs;
+
+    this.liveTimerGraphics = scene.add.graphics();
+    this.liveTimerGraphics.setDepth(25);
+
+    this.liveTimerText = scene.add.text(config.x, config.y, `${(this.totalLifespanMs / 1000).toFixed(1)}s`, {
+      fontSize: '10px',
+      fontFamily: 'monospace',
+      fontStyle: 'bold',
+      color: '#f8fafc',
+      stroke: '#090d16',
+      strokeThickness: 2.5,
+    });
+    this.liveTimerText.setOrigin(0.5, 1);
+    this.liveTimerText.setDepth(26);
+
+    scene.events.on('postupdate', this.handlePostUpdate, this);
 
     this.setDepth(20);
     scene.add.existing(this);
 
-    // 2. Arcade Physics Body & Gravity Compensation
+    // 2. Arcade Physics Body & Full Gravity Cancellation (straight directional flight, no collision termination)
     scene.physics.add.existing(this);
     const body = this.body as Phaser.Physics.Arcade.Body;
     const worldGravY = scene.physics.world.gravity?.y ?? 800;
 
     if (body) {
+      body.setGravityY(-worldGravY);
       if (shapeType === 'WALL') {
         body.setSize(wallW, wallH);
         body.setOffset(-wallW / 2, -wallH);
-        body.setGravityY(-worldGravY);
-        if (isStationary) {
-          body.setImmovable(true);
-          body.setVelocity(0, 0);
-        } else {
-          body.setVelocity(config.vx, config.vy);
-        }
       } else if (shapeType === 'RING_VORTEX') {
         const cosA = Math.abs(Math.cos(travelAngle));
         const sinA = Math.abs(Math.sin(travelAngle));
@@ -312,40 +346,36 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
         const bodyH = Math.max(24, Math.round(sinA * tubeLen + cosA * tubeDiameter));
         body.setSize(bodyW, bodyH);
         body.setOffset(-bodyW / 2, -bodyH / 2);
-        body.setGravityY(-worldGravY);
-        if (isStationary) {
-          body.setImmovable(true);
-          body.setVelocity(0, 0);
-        } else {
-          body.setVelocity(config.vx, config.vy);
-        }
       } else {
         body.setCircle(radius, -radius, -radius);
-        if (isStationary) {
-          body.setImmovable(true);
-          body.setGravityY(-worldGravY);
-          body.setVelocity(0, 0);
-        } else if (shapeType === 'LANCE_RAY') {
-          // Flat high-velocity piercing trajectory
-          body.setGravityY(-worldGravY * 0.94);
-          body.setVelocity(config.vx, config.vy);
-        } else {
-          // Buoyant orb arc
-          body.setGravityY(-worldGravY * 0.85);
-          body.setVelocity(config.vx, config.vy);
-        }
       }
 
-      if (!isStationary) {
+      if (isStationary) {
+        body.setImmovable(true);
+        body.setVelocity(0, 0);
+      } else {
+        body.setVelocity(config.vx, config.vy);
         body.setCollideWorldBounds(true);
         body.onWorldBounds = true;
 
-        this.onWorldBoundsListener = (hitBody: Phaser.Physics.Arcade.Body) => {
-          if (hitBody === body && !this.isDestroyed) {
-            this.explode();
+        this.worldBoundsHandler = (eventBody: Phaser.Physics.Arcade.Body) => {
+          if (eventBody === body && !this.isDestroyed) {
+            this.spawnImpactFlash(this.x, this.y);
+            this.vanish();
           }
         };
-        scene.physics.world.on('worldbounds', this.onWorldBoundsListener);
+        scene.physics.world.on('worldbounds', this.worldBoundsHandler);
+
+        if (config.floorGroup) {
+          this.floorCollider = scene.physics.add.overlap(this, config.floorGroup, () => {
+            if (this.isDestroyed) return;
+            // Only impact the floor when moving downward so ground-placed horizontal/upward casts don't self-destruct at spawn
+            if (body.velocity.y > 0) {
+              this.spawnImpactFlash(this.x, this.y);
+              this.vanish();
+            }
+          });
+        }
       }
     }
 
@@ -365,26 +395,14 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
       this.particles.setDepth(19);
     }
 
-    // 4. Floor Collision (aerial projectiles detonate on floor; surging WALL waves glide along ground)
-    if (!isStationary && shapeType !== 'WALL' && config.floorGroup && body) {
-      this.collider = scene.physics.add.collider(this, config.floorGroup, () => {
-        this.explode();
-      });
-    }
-
-    // 5. Target Overlap Collision (supports both single-hit & multi-hit cooldown zones)
+    // 4. Target Overlap Collision (pass-through with per-target cooldown; never terminates phenomenon)
     if (config.targets && body) {
       this.targetCollider = scene.physics.add.overlap(this, config.targets, (_spell, targetObj) => {
         this.hitEntity(targetObj as any, config.onHitEntity);
       });
     }
 
-    // 6. Advance Phenomenon 10Hz Simulation Clock & Lifetime
-    const lifespanMs =
-      this.phenomenon
-        ? this.phenomenon.blueprint.lifetimeTicks * 100
-        : (config.lifespan ?? 2500);
-
+    // 5. Advance Phenomenon 10Hz Simulation Clock & Live Vanish Timer
     if (this.phenomenon) {
       this.pulseTimerEvent = scene.time.addEvent({
         delay: 100,
@@ -395,15 +413,15 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
           this.phenomenon.currentPosition.y = this.y;
           this.phenomenon.tick();
           if (this.phenomenon.isDestroyed && !this.isDestroyed) {
-            this.explode();
+            this.vanish();
           }
         },
       });
     }
 
-    scene.time.delayedCall(lifespanMs, () => {
+    this.lifespanTimerEvent = scene.time.delayedCall(this.totalLifespanMs, () => {
       if (!this.isDestroyed) {
-        this.explode();
+        this.vanish();
       }
     });
   }
@@ -441,9 +459,61 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
   }
 
   private handlePostUpdate(time: number): void {
-    if (this.isDestroyed || this.isStationarySpell) return;
+    if (this.isDestroyed) return;
+
+    // Update upright world-space live timer HUD above the phenomenon
+    if (this.liveTimerGraphics && this.liveTimerText) {
+      const now = this.scene?.time?.now ?? time;
+      const remMs = Math.max(0, this.expiresAtMs - now);
+      const frac = Phaser.Math.Clamp(remMs / this.totalLifespanMs, 0, 1);
+      const verticalOffset =
+        this.spellShapeType === 'WALL'
+          ? tilesToPx(1.88)
+          : this.spellShapeType === 'RING_VORTEX'
+          ? tilesToPx(0.74)
+          : Math.max(30, this.spellRadius + 16);
+
+      const hudX = this.x;
+      const hudY = this.y - verticalOffset;
+      const barW = 36;
+      const barH = 4;
+
+      this.liveTimerGraphics.clear();
+      this.liveTimerGraphics.fillStyle(0x090d16, 0.72);
+      this.liveTimerGraphics.fillRoundedRect(hudX - barW / 2 - 1, hudY - barH / 2 - 1, barW + 2, barH + 2, 2);
+      if (frac > 0) {
+        this.liveTimerGraphics.fillStyle(this.visuals.ballColor, 0.95);
+        this.liveTimerGraphics.fillRoundedRect(
+          hudX - barW / 2,
+          hudY - barH / 2,
+          Math.max(2, barW * frac),
+          barH,
+          1.5
+        );
+      }
+
+      this.liveTimerText.setPosition(hudX, hudY - 4);
+      this.liveTimerText.setText(`${(remMs / 1000).toFixed(1)}s`);
+    }
+
+    if (this.isStationarySpell) return;
 
     const body = this.body as Phaser.Physics.Arcade.Body | undefined;
+    if (body && this.accelPxPerSec2 > 0 && this.currentSpeedPx < this.maxSpeedPx) {
+      const dtSec =
+        this.lastPostUpdateTimeMs > 0
+          ? Math.min(0.05, Math.max(0.001, (time - this.lastPostUpdateTimeMs) / 1000))
+          : 1 / 60;
+      this.currentSpeedPx = Math.min(
+        this.maxSpeedPx,
+        this.currentSpeedPx + this.accelPxPerSec2 * dtSec
+      );
+      const dirX = Math.cos(this.travelAngleRad);
+      const dirY = Math.sin(this.travelAngleRad);
+      body.setVelocity(dirX * this.currentSpeedPx, dirY * this.currentSpeedPx);
+    }
+    this.lastPostUpdateTimeMs = time;
+
     if (
       body &&
       (this.spellShapeType === 'SPHERE' ||
@@ -666,11 +736,10 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
 
     onHitEntity?.(targetObj);
 
-    if (!this.phenomenon || this.phenomenon.isDestroyed) {
-      this.explode();
-    } else {
-      // Piercing spear or active zone spark feedback without self-destructing
-      this.spawnImpactFlash((combatEntity?.isoX ?? this.x), (combatEntity?.isoY ?? this.y));
+    this.spawnImpactFlash(combatEntity?.isoX ?? this.x, combatEntity?.isoY ?? this.y);
+
+    if (this.phenomenon?.isDestroyed) {
+      this.vanish();
     }
   }
 
@@ -692,75 +761,83 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
   }
 
   /**
-   * Spawns collision impact visuals and cleans up timers/colliders.
+   * Smoothly vanishes the phenomenon when its live countdown timer expires.
    */
-  public explode(): void {
+  public vanish(): void {
     if (this.isDestroyed) return;
     this.isDestroyed = true;
 
     const scene = this.scene;
-    if (!scene) return;
-
     if (this.phenomenon && !this.phenomenon.isDestroyed) {
       this.phenomenon.dissipate();
     }
 
-    const hitX = this.x;
-    const hitY = this.y;
-    const v = this.visuals;
+    if (this.particles) {
+      this.particles.stop();
+    }
+    if (this.liveTimerGraphics) {
+      this.liveTimerGraphics.destroy();
+      this.liveTimerGraphics = undefined;
+    }
+    if (this.liveTimerText) {
+      this.liveTimerText.destroy();
+      this.liveTimerText = undefined;
+    }
+    if (this.trailGraphics) {
+      this.trailGraphics.clear();
+    }
+    if (this.targetCollider && scene?.physics?.world) {
+      scene.physics.world.removeCollider(this.targetCollider);
+      this.targetCollider = undefined;
+    }
+    if (this.floorCollider && scene?.physics?.world) {
+      scene.physics.world.removeCollider(this.floorCollider);
+      this.floorCollider = undefined;
+    }
+    if (this.worldBoundsHandler && scene?.physics?.world) {
+      scene.physics.world.off('worldbounds', this.worldBoundsHandler);
+      this.worldBoundsHandler = undefined;
+    }
+    const body = this.body as Phaser.Physics.Arcade.Body | undefined;
+    if (body) {
+      body.setVelocity(0, 0);
+      body.enable = false;
+    }
 
-    const ring = scene.add.circle(hitX, hitY, 10);
-    ring.setStrokeStyle(3, v.ballColor, 0.9);
-    ring.setDepth(22);
-    scene.tweens.add({
-      targets: ring,
-      scaleX: 3.5,
-      scaleY: 1.8,
-      alpha: 0,
-      duration: 250,
-      ease: 'Cubic.easeOut',
-      onComplete: () => ring.destroy(),
-    });
+    if (!scene) {
+      this.destroy();
+      return;
+    }
 
-    const flash = scene.add.circle(hitX, hitY, 18, v.coreColor, 0.85);
-    flash.setBlendMode(Phaser.BlendModes.ADD);
-    flash.setDepth(22);
     scene.tweens.add({
-      targets: flash,
-      scaleX: 1.5,
-      scaleY: 1.5,
+      targets: this,
       alpha: 0,
+      scaleX: this.scaleX * 0.72,
+      scaleY: this.scaleY * 0.72,
       duration: 180,
-      ease: 'Quad.easeOut',
-      onComplete: () => flash.destroy(),
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        this.destroy();
+      },
     });
+  }
 
-    if (scene.textures.exists('side_torch')) {
-      const burstEmitter = scene.add.particles(hitX, hitY, 'side_torch', {
-        speed: { min: 60, max: 160 },
-        angle: { min: 0, max: 360 },
-        scale: v.burstScale,
-        blendMode: 'ADD',
-        tint: v.particleTint,
-        lifespan: v.particleLifespan,
-        quantity: v.burstCount,
-        emitting: false,
-      });
-      burstEmitter.setDepth(21);
-      burstEmitter.explode(v.burstCount);
-      scene.time.delayedCall(300, () => burstEmitter.destroy());
-    }
-
-    if (scene.cameras?.main) {
-      scene.cameras.main.shake(110, 0.003);
-    }
-
-    this.destroy();
+  /** Backwards-compatible alias that routes expiration to `vanish()`. */
+  public explode(): void {
+    this.vanish();
   }
 
   destroy(fromScene?: boolean): void {
     if (this.scene?.events) {
       this.scene.events.off('postupdate', this.handlePostUpdate, this);
+    }
+    if (this.liveTimerGraphics) {
+      this.liveTimerGraphics.destroy();
+      this.liveTimerGraphics = undefined;
+    }
+    if (this.liveTimerText) {
+      this.liveTimerText.destroy();
+      this.liveTimerText = undefined;
     }
     if (this.trailGraphics) {
       this.trailGraphics.destroy();
@@ -774,17 +851,21 @@ export class ElementalBallSpell extends Phaser.GameObjects.Container {
       this.pulseTimerEvent.remove(false);
       this.pulseTimerEvent = undefined;
     }
-    if (this.onWorldBoundsListener && this.scene?.physics?.world) {
-      this.scene.physics.world.off('worldbounds', this.onWorldBoundsListener);
-      this.onWorldBoundsListener = undefined;
-    }
-    if (this.collider && this.scene?.physics?.world) {
-      this.scene.physics.world.removeCollider(this.collider);
-      this.collider = undefined;
+    if (this.lifespanTimerEvent) {
+      this.lifespanTimerEvent.remove(false);
+      this.lifespanTimerEvent = undefined;
     }
     if (this.targetCollider && this.scene?.physics?.world) {
       this.scene.physics.world.removeCollider(this.targetCollider);
       this.targetCollider = undefined;
+    }
+    if (this.floorCollider && this.scene?.physics?.world) {
+      this.scene.physics.world.removeCollider(this.floorCollider);
+      this.floorCollider = undefined;
+    }
+    if (this.worldBoundsHandler && this.scene?.physics?.world) {
+      this.scene.physics.world.off('worldbounds', this.worldBoundsHandler);
+      this.worldBoundsHandler = undefined;
     }
     if (this.particles) {
       this.particles.stop();

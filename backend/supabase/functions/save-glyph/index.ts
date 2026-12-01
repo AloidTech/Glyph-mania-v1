@@ -58,7 +58,7 @@ serve(async (req: Request) => {
     // 1. Fetch sigils to resolve types (effector vs augmentor, formType, etc.)
     const { data: sigilsData, error: sigilsError } = await supabaseClient
       .from('sigils')
-      .select('id, label, type, augmentor_type, form_type, element');
+      .select('id, label, type, sigil_type, augmentor_type, position_type, form_type, element, element_id');
 
     if (sigilsError) {
       throw new Error(`Failed to load sigils for validation: ${sigilsError.message}`);
@@ -69,18 +69,23 @@ serve(async (req: Request) => {
         id: s.id,
         label: s.label,
         type: s.type,
+        sigilType: s.sigil_type,
         augmentorType: s.augmentor_type,
+        positionType: s.position_type,
         formType: s.form_type,
         element: s.element,
+        elementId: s.element_id,
       };
       return acc;
     }, {});
-    // 2. Run the solidity analysis
+    // 2. Run authoritative solidity analysis (disable client stroke shortcut)
     const solidity = isSolid(
-      { id: 'temp', tier: payload.tier, composition: payload.composition } as any,
-      sigilLookup
+      { id: 'temp', tier: payload.tier, element: payload.element, composition: payload.composition } as any,
+      sigilLookup,
+      undefined,
+      { allowStrokeShortcut: false }
     );
-    
+
     // Only enforce solidity if the user is trying to make the glyph public
     if (payload.isPublic && !solidity.isSolid) {
       return new Response(
@@ -117,9 +122,9 @@ serve(async (req: Request) => {
         // Remove the data URI prefix if it exists (e.g. "data:image/png;base64,")
         const base64Data = payload.coverImageBase64.replace(/^data:image\/\w+;base64,/, "");
         const imageBytes = decode(base64Data);
-        
+
         const filePath = `glyphs/${user.id}/${newGlyphId}.png`;
-        
+
         const { error: uploadError } = await supabaseClient.storage
           .from('assets')
           .upload(filePath, imageBytes, {
@@ -141,7 +146,6 @@ serve(async (req: Request) => {
     }
 
     // 6. Insert the new Glyph securely
-    // (Note: Schema might need to be updated to store is_public, description, element)
     const { data: newGlyph, error: insertError } = await supabaseClient
       .from('glyphs')
       .insert([
@@ -169,7 +173,7 @@ serve(async (req: Request) => {
       status: 200,
     });
 
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error in save-glyph function:', error);
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

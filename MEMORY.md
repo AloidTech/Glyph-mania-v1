@@ -41,3 +41,12 @@ ALWAYS import icons from `@phosphor-icons/react` using their direct `*Icon` expo
 - Supabase Project Ref: `ugnrkoczkfosayycfslt`
 - Sigils & Glyphs use `cover_asset` for visual preview/texture references.
 - Auto-generate types using `npm run db:types`.
+
+## 4. No Silent Fallbacks for Database-Fetched Store Data
+- **Never** fall back to hardcoded default values in game logic or API fetchers when database-backed store data (elements, effects, sigils, glyphs, etc.) cannot be fetched or a store is empty.
+- Instead, surface an explicit error (throw/reject, log to `console.error`, and notify the user via `toast.error` or UI error state) and abort the dependent action cleanly.
+- **Exception**: Only add a fallback default when **explicitly asked** by the user, and always mark it with the consistent comment tag:
+  ```ts
+  // @fallback-default: <short reason why fallback was explicitly requested>
+  ```
+  so all temporary or intentional fallbacks can be grepped and audited later.

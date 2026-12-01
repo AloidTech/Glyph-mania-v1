@@ -87,20 +87,23 @@ All gameplay sizes, speeds, ranges, and world dimensions are expressed in logica
 | `compress` | `WALL` (Stationary Monolith or Surging Wave) | `0.85 TU` | `8` | `1.35×` hit / `1.15×` tick | `5.5s` |
 | `condense` *(default)* | `SPHERE` | `0.48 TU` | `1` | `1.0×` hit / `1.0×` tick | `3.5s` |
 
-3. **Position, Behavior & Phenomenon Direction System (`resolveGlyphPosition`, `resolvePhenomenonDirectionAngleRad`)**
-   - Resolves to **`STATIONARY`** (`projectileSpeedTiles: 0`) if any holds:
-     - All four cardinal directions (`top`, `bottom`, `left`, `right`) are filled
-     - Symmetric opposing cardinals (`top+bottom` only, or `left+right` only) are filled
-     - A `WALL` glyph is activated from the `'placed'` state
-   - Otherwise resolves to **`LINEAR_PROJECTILE`** with canonical asset orientation `DEFAULT_PROJECTILE_DIRECTION = 'east'` ([`projectile_config.ts`](../frontend/src/game/config/projectile_config.ts)) and speeds in `TU/s`:
-     - `LANCE_RAY`: `11.5 TU/s`
-     - `SPHERE`: `7.5 TU/s`
-     - `WALL`: `5.2 TU/s` (sweeping floor surge)
-     - `RING_VORTEX`: `4.6 TU/s` (horizontal cyclone funnel launched from parchment toward target)
-   - **Unified Direction Vector (`directionVector` on both `STATIONARY` and `LINEAR_PROJECTILE`)**:
-     - Both projectiles and stationary phenomena originate directly at the **parchment** (`params.origin`, except `WALL` which anchors its base to `walkingSurfaceY`).
-     - `resolvePhenomenonDirectionAngleRad` combines `'held'` aim vector (`origin -> target`), `'placed'` target tracking (for projectiles), asymmetric cardinal sigils in `composition.directions` (`right`, `left`, `top`, `bottom`), horizontal opposing pairs (`left+right`), and the placed parchment's surface normal (`'north'` on ground, `'south'` on ceiling, `'east'`/`'west'` on walls).
-     - `PhenomenonAssembler` stores the normalized `directionVector` on both `MovementStateStationary` and `MovementStateLinearProjectile`, exposed via `BasePhenomenon.directionVector` and `getDirectionAngleRad()`.
+3. **Position Sigils (`Projection` vs `Station`) & Parchment-Relative Direction System (`resolveGlyphPosition`, `computeNominalGlyphDirectionAngleRad`, `resolvePhenomenonDirectionAngleRad`)**
+   - **Solidity & Behavior Selection (`1–4` Cardinals, Uniform `PositionType`)**:
+     - A solid glyph requires **1 to 4** filled cardinal slots (`top`, `right`, `bottom`, `left`), all using the **same** `PositionType`:
+       - **`Projection`** (`positionType: 'projection'`, e.g. `aug-position` / `aug-pos-projection`) $\rightarrow$ **`LINEAR_PROJECTILE`**.
+       - **`Station`** (`positionType: 'station'`, e.g. `aug-pos-station`) $\rightarrow$ **`STATIONARY`** (`projectileSpeedTiles: 0`).
+     - Projectile speeds in `TU/s`: `LANCE_RAY` (`11.5`), `SPHERE` (`7.5`), `WALL` (`5.2`), `RING_VORTEX` (`4.6`).
+   - **Parchment-Relative Normal + Flat Basis, Cardinal Skew & Per-Cast Variance**:
+     - Identical in testing and live gameplay (never auto-aims or homes toward dummies/targets).
+     - **Held parchment**: player aiming (`origin -> target`) defines the parchment's Normal $\mathbf{N} = (\cos\theta_{\text{base}}, \sin\theta_{\text{base}})$ and perpendicular Flat Tangent $\mathbf{F} = (-\sin\theta_{\text{base}}, \cos\theta_{\text{base}})$.
+     - **Placed parchment**: surface normal (`north` on ground, `south` on ceiling, `east`/`west` on walls) defines $\mathbf{N}$, and $\mathbf{F}$ runs along the parchment's flat (negated on horizontal surfaces when `isFacingLeft === true`).
+     - **Cardinal Anchor Skew**:
+       - All 4 cardinal slots filled (or balanced opposing slots) $\rightarrow$ `0°` skew (strictly along $\mathbf{N}$, perpendicular to the parchment's flat).
+       - Partial cardinal slots ($c_{\text{normal}} = \text{top} - \text{bottom}$, $c_{\text{flat}} = \text{right} - \text{left}$) $\rightarrow$ normalized direction $c_{\text{normal}}\mathbf{N} + c_{\text{flat}}\mathbf{F}$ (`top` = `0°` along $\mathbf{N}$; `top + right` = `+45°` diagonal from flat; `right` = `+90°` along flat; `top + left` = `-45°`; `bottom` = `180°`).
+     - **Per-Cast Angle Variance**: `sampleDirectionVarianceRad()` (`±6.5°` via `DIRECTION_VARIANCE_MAX_DEG` in [`projectile_config.ts`](../frontend/src/game/config/projectile_config.ts)) adds random angular jitter on every cast so firing the same glyph twice produces slightly different angle skew.
+     - **Live Countdown Timer & Non-Terminating Collisions**:
+       - Projectiles cancel gravity (`setGravityY(-worldGravY)`) to travel straight along their resolved direction vector and **never** self-destruct on target overlap, floor contact, or world bounds.
+       - Every phenomenon displays an upright world-space live countdown timer bar + seconds readout (`ElementalBallSpell.ts`) and smoothly fades out via `vanish()` when its lifetime expires.
 
 ---
 

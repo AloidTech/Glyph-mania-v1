@@ -1,7 +1,12 @@
 import Phaser from 'phaser';
 import type { WorkshopGlyphItem } from '../../components/WorkshopCatalogMenu/GlyphCard';
 import { useHotbarStore, selectCastableGlyphs } from '../../lib/stores/hotbar_store';
-import { useGameStore } from '../../lib/stores/store';
+import {
+  useGameStore,
+  DEFAULT_KEYBINDS,
+  formatKeybindDisplay,
+  type KeybindsConfig,
+} from '../../lib/stores/store';
 import { GameplayGlyph } from '../entities/GameplayGlyph';
 import { executeGlyphActivation, resolveGlyphElement, ELEMENTAL_COLORS } from '../engine/glyph_activation';
 import { SideTrainingDummy } from '../entities/SideTrainingDummy';
@@ -34,13 +39,18 @@ export class TestingGroundSideScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<string, Phaser.Input.Keyboard.Key>;
+  private moveLeftKey!: Phaser.Input.Keyboard.Key;
+  private moveRightKey!: Phaser.Input.Keyboard.Key;
   private placeGlyphKey!: Phaser.Input.Keyboard.Key;
   private holdGlyphKey!: Phaser.Input.Keyboard.Key;
   private aimKey!: Phaser.Input.Keyboard.Key;
   private pickupGlyphKey!: Phaser.Input.Keyboard.Key;
   private spaceKey!: Phaser.Input.Keyboard.Key;
+  private unsubGameStore?: () => void;
+  private lastBoundKeybindsJson: string = '';
 
   private isAiming: boolean = false;
+  private isAimReady: boolean = false;
   private aimGraphic: Phaser.GameObjects.Graphics | null = null;
 
 
@@ -63,11 +73,8 @@ export class TestingGroundSideScene extends Phaser.Scene {
 
     // Cast projectile/phenomenon in the direction player is facing
     const isLeft = this.player ? this.player.flipX : false;
-    const armOffsetX = tilesToPx(0.47);
-    const armOffsetY = tilesToPx(1.51);
+    const { x: originX, y: originY } = this.getHeldParchmentOrigin();
     const castDistance = tilesToPx(5.2);
-    const originX = this.player ? this.player.x + (isLeft ? -armOffsetX : armOffsetX) : tilesToPx(2.1);
-    const originY = this.player ? this.player.y - armOffsetY : tilesToPx(3.1);
     const targetX = this.player
       ? (isLeft ? this.player.x - castDistance : this.player.x + castDistance)
       : tilesToPx(6.25);
@@ -460,11 +467,16 @@ export class TestingGroundSideScene extends Phaser.Scene {
     // Inputs
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.wasd = this.input.keyboard!.addKeys('W,A,S,D') as any;
-    this.spaceKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-    this.holdGlyphKey = this.input.keyboard!.addKey('F');
-    this.aimKey = this.input.keyboard!.addKey('R');
-    this.placeGlyphKey = this.input.keyboard!.addKey('G');
-    this.pickupGlyphKey = this.input.keyboard!.addKey('E');
+    this.bindActionKeys(useGameStore.getState().settings.keybinds ?? DEFAULT_KEYBINDS);
+
+    this.unsubGameStore?.();
+    this.unsubGameStore = useGameStore.subscribe((state) => {
+      const kb = state.settings.keybinds ?? DEFAULT_KEYBINDS;
+      const serialized = JSON.stringify(kb);
+      if (serialized !== this.lastBoundKeybindsJson) {
+        this.bindActionKeys(kb);
+      }
+    });
 
     // Input for casting spell / activating glyph
     this.input.on('pointerdown', this.handlePointerDown, this);
@@ -484,30 +496,32 @@ export class TestingGroundSideScene extends Phaser.Scene {
       this.dummy.tick(delta);
     }
 
+    // Pause player/aim controls while the Settings & Keybinds modal is open
+    if (useGameStore.getState().isSettingsModalOpen) {
+      this.player.setVelocityX(0);
+      return;
+    }
+
     const speed = tilesToPx(TILE_CONFIG.PLAYER_SPEED_TILES);
     let isMoving = false;
 
     const isPlacing = this.player.anims.currentAnim?.key === 'player_place_glyph' || this.player.anims.currentAnim?.key === 'player_pickup_glyph';
     const onGround = this.player.body!.touching.down || this.player.body!.blocked.down;
 
-    // Cancel Aim Mode with F
+    // Cancel Aim Mode with Cancel/Hold key
     if (this.isAiming && Phaser.Input.Keyboard.JustDown(this.holdGlyphKey)) {
       this.exitAimState();
     }
 
-    // Aim Facing & Trajectory Visualizer
-    if (this.isAiming) {
+    // Aim Facing & Trajectory Visualizer — only active AFTER the attack/aim animation completes
+    if (this.isAiming && this.isAimReady) {
       const pointer = this.input.activePointer;
       // Convert current screen mouse coordinates to exact camera world space
       const targetWorld = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       this.player.setFlipX(targetWorld.x < this.player.x);
 
       if (this.aimGraphic) {
-        const isLeft = this.player.flipX;
-        const armOffsetX = tilesToPx(0.47);
-        const armOffsetY = tilesToPx(1.51);
-        const startX = this.player.x + (isLeft ? -armOffsetX : armOffsetX);
-        const startY = this.player.y - armOffsetY;
+        const { x: startX, y: startY } = this.getHeldParchmentOrigin();
 
         // Tint reticle and trajectory line to match active glyph's element
         const activeGlyph = this.selectedGlyphs[this.activeGlyphIndex];
@@ -535,11 +549,11 @@ export class TestingGroundSideScene extends Phaser.Scene {
 
     // 3. Horizontal movement (allowed when not aiming or placing)
     if (!this.isAiming && !isPlacing) {
-      if (this.cursors.left.isDown || this.wasd.A.isDown) {
+      if (this.cursors.left.isDown || this.moveLeftKey.isDown) {
         this.player.setVelocityX(-speed);
         this.player.setFlipX(true);
         isMoving = true;
-      } else if (this.cursors.right.isDown || this.wasd.D.isDown) {
+      } else if (this.cursors.right.isDown || this.moveRightKey.isDown) {
         this.player.setVelocityX(speed);
         this.player.setFlipX(false);
         isMoving = true;
@@ -579,7 +593,7 @@ export class TestingGroundSideScene extends Phaser.Scene {
     }
 
     if (this.isAiming) {
-      if (this.player.anims.currentAnim?.key !== 'player_aim_glyph') {
+      if (!this.isAimReady && this.player.anims.currentAnim?.key !== 'player_aim_glyph') {
         this.player.anims.play('player_aim_glyph', true);
       }
     } else if (!onGround) {
@@ -637,7 +651,86 @@ export class TestingGroundSideScene extends Phaser.Scene {
   private activeFeedbackPrompt: Phaser.GameObjects.Text | null = null;
 
   /**
-   * Enters the aim state directly (aim with mouse & click to cast)
+   * Returns world coordinates of the held parchment in Alex's aim pose
+   * (49px forward, 176px above sprite bottom in alex_attack_spritesheet frame 10).
+   */
+  private getHeldParchmentOrigin(): { x: number; y: number } {
+    if (!this.player) {
+      return { x: tilesToPx(2.1), y: tilesToPx(3.1) };
+    }
+    const isLeft = this.player.flipX;
+    const offsetX = tilesToPx(49 / 96);
+    const offsetY = tilesToPx(176 / 96);
+    return {
+      x: this.player.x + (isLeft ? -offsetX : offsetX),
+      y: this.player.y - offsetY,
+    };
+  }
+
+  private resolvePhaserKeyCode(boundKey: string | undefined, fallbackCode: number): number {
+    if (!boundKey) return fallbackCode;
+    if (boundKey === ' ' || boundKey.toLowerCase() === 'space') {
+      return Phaser.Input.Keyboard.KeyCodes.SPACE;
+    }
+    const specialMap: Record<string, number> = {
+      tab: Phaser.Input.Keyboard.KeyCodes.TAB,
+      enter: Phaser.Input.Keyboard.KeyCodes.ENTER,
+      backspace: Phaser.Input.Keyboard.KeyCodes.BACKSPACE,
+      arrowup: Phaser.Input.Keyboard.KeyCodes.UP,
+      arrowdown: Phaser.Input.Keyboard.KeyCodes.DOWN,
+      arrowleft: Phaser.Input.Keyboard.KeyCodes.LEFT,
+      arrowright: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+      '`': Phaser.Input.Keyboard.KeyCodes.BACKTICK,
+    };
+    const lower = boundKey.toLowerCase();
+    if (specialMap[lower] !== undefined) return specialMap[lower];
+
+    const digitNames = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'];
+    if (/^[0-9]$/.test(boundKey)) {
+      return (Phaser.Input.Keyboard.KeyCodes as any)[digitNames[Number(boundKey)]] ?? fallbackCode;
+    }
+
+    const upper = boundKey.toUpperCase();
+    if ((Phaser.Input.Keyboard.KeyCodes as any)[upper] !== undefined) {
+      return (Phaser.Input.Keyboard.KeyCodes as any)[upper];
+    }
+    return boundKey.length === 1 ? upper.charCodeAt(0) : fallbackCode;
+  }
+
+  private bindActionKeys(kb: KeybindsConfig) {
+    if (!this.input?.keyboard) return;
+    this.lastBoundKeybindsJson = JSON.stringify(kb);
+
+    const replaceKey = (prev: Phaser.Input.Keyboard.Key | undefined, bound: string, fallback: number) => {
+      if (prev) {
+        this.input.keyboard!.removeKey(prev, true);
+      }
+      return this.input.keyboard!.addKey(this.resolvePhaserKeyCode(bound, fallback), false);
+    };
+
+    this.spaceKey = replaceKey(this.spaceKey, kb.jump, Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.holdGlyphKey = replaceKey(this.holdGlyphKey, kb.holdCancelGlyph, Phaser.Input.Keyboard.KeyCodes.F);
+    this.aimKey = replaceKey(this.aimKey, kb.aimGlyph, Phaser.Input.Keyboard.KeyCodes.R);
+    this.placeGlyphKey = replaceKey(this.placeGlyphKey, kb.placeGlyph, Phaser.Input.Keyboard.KeyCodes.G);
+    this.pickupGlyphKey = replaceKey(this.pickupGlyphKey, kb.pickupGlyph, Phaser.Input.Keyboard.KeyCodes.E);
+    this.moveLeftKey = replaceKey(this.moveLeftKey, kb.moveLeft, Phaser.Input.Keyboard.KeyCodes.A);
+    this.moveRightKey = replaceKey(this.moveRightKey, kb.moveRight, Phaser.Input.Keyboard.KeyCodes.D);
+  }
+
+  private onAimAnimationComplete = () => {
+    if (!this.isAiming || !this.player) return;
+    this.isAimReady = true;
+    const kb = useGameStore.getState().settings.keybinds ?? DEFAULT_KEYBINDS;
+    this.showFeedbackPrompt(
+      this.player.x,
+      this.player.y - 165,
+      `Aim with mouse & Click to Cast! [${formatKeybindDisplay(kb.holdCancelGlyph)} or ${formatKeybindDisplay(kb.aimGlyph)} to Cancel]`
+    );
+  };
+
+  /**
+   * Plays the attack/raise-parchment animation first; only enables aiming and displays
+   * the trajectory aim guide once the animation finishes.
    */
   private enterAimState() {
     const activeGlyph = this.selectedGlyphs[this.activeGlyphIndex];
@@ -647,16 +740,22 @@ export class TestingGroundSideScene extends Phaser.Scene {
     }
 
     this.isAiming = true;
-    if (this.player) {
-      this.player.setVelocityX(0);
-      this.player.anims.play('player_aim_glyph');
-    }
+    this.isAimReady = false;
     if (!this.aimGraphic) {
       this.aimGraphic = this.add.graphics();
       this.aimGraphic.setDepth(25);
+    } else {
+      this.aimGraphic.clear();
     }
 
-    this.showFeedbackPrompt(this.player.x, this.player.y - 165, 'Aim with mouse & Click to Cast! [F or R to Cancel]');
+    if (this.player) {
+      this.player.setVelocityX(0);
+      const completeEvent = Phaser.Animations.Events.ANIMATION_COMPLETE_KEY + 'player_aim_glyph';
+      this.player.off(completeEvent, this.onAimAnimationComplete);
+      this.player.once(completeEvent, this.onAimAnimationComplete);
+      this.player.anims.play('player_aim_glyph', true);
+    }
+
     useGameStore.getState().setGlyphHeldState('aim');
   }
 
@@ -665,11 +764,14 @@ export class TestingGroundSideScene extends Phaser.Scene {
    */
   private exitAimState() {
     this.isAiming = false;
+    this.isAimReady = false;
     if (this.aimGraphic) {
       this.aimGraphic.clear();
     }
     useGameStore.getState().setGlyphHeldState('none');
     if (this.player) {
+      const completeEvent = Phaser.Animations.Events.ANIMATION_COMPLETE_KEY + 'player_aim_glyph';
+      this.player.off(completeEvent, this.onAimAnimationComplete);
       this.player.anims.play('player_idle', true);
     }
   }
@@ -882,8 +984,13 @@ export class TestingGroundSideScene extends Phaser.Scene {
   }
 
   private handlePointerDown(pointer: Phaser.Input.Pointer) {
-    // 1. If currently aiming, execute spell casting via the activation engine!
+    if (useGameStore.getState().isSettingsModalOpen) return;
+
+    // 1. If currently aiming, only allow casting once the attack animation has finished!
     if (this.isAiming) {
+      if (!this.isAimReady) {
+        return;
+      }
       const activeGlyph = this.selectedGlyphs[this.activeGlyphIndex];
       if (activeGlyph) {
         const targetWorld = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -891,11 +998,8 @@ export class TestingGroundSideScene extends Phaser.Scene {
         this.player.setFlipX(isLeft);
         this.player.setVelocityX(0);
 
-        // Hand/chest release position derived from Tile Units
-        const armOffsetX = tilesToPx(0.47);
-        const armOffsetY = tilesToPx(1.51);
-        const armX = this.player.x + (isLeft ? -armOffsetX : armOffsetX);
-        const armY = this.player.y - armOffsetY;
+        // Hand/parchment release position aligned with alex_attack_spritesheet held scroll
+        const { x: armX, y: armY } = this.getHeldParchmentOrigin();
 
         // Delegate spell execution to the activation engine
         executeGlyphActivation({
@@ -945,6 +1049,8 @@ export class TestingGroundSideScene extends Phaser.Scene {
     this.input.off('pointerdown', this.handlePointerDown, this);
     this.unsubHotbarStore?.();
     this.unsubHotbarStore = undefined;
+    this.unsubGameStore?.();
+    this.unsubGameStore = undefined;
     if (this.unsubCombatText) {
       this.unsubCombatText();
       this.unsubCombatText = undefined;

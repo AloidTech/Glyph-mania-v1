@@ -1,21 +1,20 @@
-import type { Sigil, EffectorSigil, PositionAugmentorSigil, FormAugmentorSigil, Element } from '../../types/glyph_types';
+import type { Sigil, Element } from '../../types/glyph_types';
 import { useAdminSigilsStore } from '../stores/admin_sigils_store';
+import {
+  isSemanticSigilId,
+  buildStandardSigilId,
+  type GenericSigilLike,
+} from '@shared/glyph/sigil_resolver';
 
-export interface GenericSigilLike {
-  id: string;
-  label: string;
-  type: 'effector' | 'augmentor';  // keep for backwards compat
-  sigilType?: 'effector' | 'form' | 'position';  // NEW: unified type
-  augmentorType?: 'position' | 'form' | string;   // keep for backwards compat
-  formType?: string;
-  element?: string;
-  elementId?: string;  // NEW: FK to elements table
-  tier?: number;
-  description?: string;
-  coverAsset?: string;
-  textureKey?: string;
-  baseHitDamage?: number;  // NEW: per-sigil hit damage
-}
+export {
+  type GenericSigilLike,
+  inferPositionType,
+  resolveCanonicalSigil,
+  resolveSigilIdToDatabaseId,
+  generateSigilId,
+  isSemanticSigilId,
+  buildStandardSigilId,
+} from '@shared/glyph/sigil_resolver';
 
 /**
  * Retrieves the Element of a sigil by looking it up strictly via its ID.
@@ -38,185 +37,6 @@ export function getSigilElement(
 
   const matched = useAdminSigilsStore.getState().getSigilById(sigilId);
   return (matched?.element as Element) || undefined;
-}
-
-/**
- * Universal Canonical Sigil Resolver
- * Resolves any identifier, label, legacy ID, cardinal alias, or element name
- * to a concrete Sigil or AdminSigilItem from the given pool.
- * Pool is required — the resolver never falls back to hardcoded data.
- */
-export function resolveCanonicalSigil<T extends GenericSigilLike = GenericSigilLike>(
-  identifier: string | null | undefined,
-  pool: T[] | Record<string, T>
-): T | Sigil | undefined {
-  if (!identifier) return undefined;
-
-  const candidates: (T | Sigil)[] = Array.isArray(pool)
-    ? pool
-    : Object.values(pool);
-  const query = identifier.trim().toLowerCase();
-
-  // 1. Direct ID match (case-sensitive and case-insensitive)
-  let matched = candidates.find((s) => s.id === identifier || s.id.toLowerCase() === query);
-  if (matched) return matched;
-
-  // 2. Direct Label match
-  matched = candidates.find((s) => s.label && s.label.toLowerCase() === query);
-  if (matched) return matched;
-
-  // 3. Cardinal Direction / Position Augmentor Aliases
-  const isPositionAlias =
-    query === 'position' ||
-    query === 'aug-position' ||
-    query === 'position anchor' ||
-    query === 'cardinal' ||
-    query === 'direction' ||
-    query === 'top' ||
-    query === 'bottom' ||
-    query === 'left' ||
-    query === 'right' ||
-    query.includes('north') ||
-    query.includes('south') ||
-    query.includes('east') ||
-    query.includes('west') ||
-    query.includes('anchor');
-
-  if (isPositionAlias) {
-    matched = candidates.find(
-      (s) => (s.type === 'augmentor' && ('augmentorType' in s && s.augmentorType === 'position')) || ('sigilType' in s && s.sigilType === 'position')
-    );
-    if (matched) return matched;
-  }
-
-  // 4. Effector Element Aliases
-  if (query === 'fire' || query === 'eff-fire' || query.includes('fire effector')) {
-    matched = candidates.find(
-      (s) => s.type === 'effector' && ('element' in s && s.element === 'fire')
-    );
-    if (matched) return matched;
-  }
-  if (query === 'water' || query === 'eff-water' || query.includes('water effector')) {
-    matched = candidates.find(
-      (s) => s.type === 'effector' && ('element' in s && s.element === 'water')
-    );
-    if (matched) return matched;
-  }
-  if (query === 'earth' || query === 'eff-earth' || query.includes('earth effector')) {
-    matched = candidates.find(
-      (s) => s.type === 'effector' && ('element' in s && s.element === 'earth')
-    );
-    if (matched) return matched;
-  }
-  if (query === 'air' || query === 'eff-air' || query.includes('air effector')) {
-    matched = candidates.find(
-      (s) => s.type === 'effector' && ('element' in s && s.element === 'air')
-    );
-    if (matched) return matched;
-  }
-
-  // 5. Form Augmentor Aliases
-  if (query === 'dash' || query === 'aug-form-dash' || query.includes('dash')) {
-    matched = candidates.find(
-      (s) => (s.type === 'augmentor' || ('sigilType' in s && s.sigilType === 'form')) && (('formType' in s && s.formType === 'dash') || s.label?.toLowerCase() === 'dash')
-    );
-    if (matched) return matched;
-  }
-  if (query === 'whirl' || query === 'aug-form-whirl' || query.includes('whirl')) {
-    matched = candidates.find(
-      (s) => (s.type === 'augmentor' || ('sigilType' in s && s.sigilType === 'form')) && (('formType' in s && s.formType === 'whirl') || s.label?.toLowerCase() === 'whirl')
-    );
-    if (matched) return matched;
-  }
-  if (query === 'condense' || query === 'aug-form-condense' || query.includes('condense')) {
-    matched = candidates.find(
-      (s) => (s.type === 'augmentor' || ('sigilType' in s && s.sigilType === 'form')) && (('formType' in s && s.formType === 'condense') || s.label?.toLowerCase() === 'condense')
-    );
-    if (matched) return matched;
-  }
-  if (query === 'compress' || query === 'aug-form-compress' || query.includes('compress')) {
-    matched = candidates.find(
-      (s) => (s.type === 'augmentor' || ('sigilType' in s && s.sigilType === 'form')) && (('formType' in s && s.formType === 'compress') || s.label?.toLowerCase() === 'compress')
-    );
-    if (matched) return matched;
-  }
-
-  return undefined;
-}
-
-/**
- * Resolves any label/symbol string to the canonical database or system ID.
- * Returns the resolved sigil's ID if found, or undefined if unresolvable.
- */
-export function resolveSigilIdToDatabaseId<T extends GenericSigilLike = GenericSigilLike>(
-  identifier: string | null | undefined,
-  pool: T[] | Record<string, T>
-): string | undefined {
-  if (!identifier) return undefined;
-  const sigil = resolveCanonicalSigil(identifier, pool);
-  return sigil ? sigil.id : undefined;
-}
-
-/**
- * Generates a semantic, name-based Sigil ID
- */
-export function generateSigilId(
-  label: string,
-  type?: 'effector' | 'augmentor' | string,
-  augmentorType?: 'position' | 'form' | string
-): string {
-  const clean = label.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  const suffix = Date.now().toString(36).slice(-4);
-  const base = clean || 'sigil';
-
-  if (type === 'effector') {
-    return `eff-${base}-${suffix}`;
-  }
-  if (type === 'augmentor') {
-    if (augmentorType === 'form') return `aug-form-${base}-${suffix}`;
-    if (augmentorType === 'position') return `aug-pos-${base}-${suffix}`;
-    return `aug-${base}-${suffix}`;
-  }
-  return `sigil-${base}-${suffix}`;
-}
-
-/**
- * Returns true if the ID follows the standard semantic format (eff-*, aug-*, sigil-*).
- * UUIDs and other formats return false.
- */
-export function isSemanticSigilId(id: string): boolean {
-  return /^(eff|aug|aug-form|aug-pos|sigil)-[a-z0-9]/.test(id);
-}
-
-/**
- * Builds a deterministic, standard-format sigil ID from a sigil's properties.
- * Unlike `generateSigilId`, this produces a stable ID (no timestamp suffix)
- * for well-known/foundational sigils, and a suffixed one for custom sigils.
- *
- * @param label   - Sigil label (e.g. "Fire", "Dash")
- * @param type    - 'effector' | 'augmentor'
- * @param augmentorType - 'position' | 'form' (only for augmentors)
- * @param options - { stable: true } to omit timestamp suffix (for foundational re-keying)
- */
-export function buildStandardSigilId(
-  label: string,
-  type: 'effector' | 'augmentor' | string,
-  augmentorType?: 'position' | 'form' | string,
-  options?: { stable?: boolean }
-): string {
-  const clean = label.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  const base = clean || 'sigil';
-  const suffix = options?.stable ? '' : `-${Date.now().toString(36).slice(-4)}`;
-
-  if (type === 'effector') {
-    return `eff-${base}${suffix}`;
-  }
-  if (type === 'augmentor') {
-    if (augmentorType === 'form') return `aug-form-${base}${suffix}`;
-    if (augmentorType === 'position') return `aug-pos-${base}${suffix}`;
-    return `aug-${base}${suffix}`;
-  }
-  return `sigil-${base}${suffix}`;
 }
 
 /**

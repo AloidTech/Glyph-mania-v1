@@ -14,11 +14,23 @@ interface CreateSigilRequest {
   type?: 'effector' | 'augmentor';
   element?: string | null;
   augmentor_type?: 'position' | 'form' | null;
+  position_type?: 'projection' | 'station' | null;
   form_type?: string | null;
   coverImageBase64?: string;
   sigil_type?: 'effector' | 'form' | 'position';
   element_id?: string | null;
   base_hit_damage?: number | null;
+  shape_type?: 'SPHERE' | 'RING_VORTEX' | 'LANCE_RAY' | 'WALL' | null;
+  radius_tiles?: number | null;
+  penetration_count?: number | null;
+  hit_damage_multiplier?: number | null;
+  tick_damage_multiplier?: number | null;
+  interval_multiplier?: number | null;
+  duration_multiplier?: number | null;
+  initial_speed_multiplier?: number | null;
+  acceleration_multiplier?: number | null;
+  max_speed_multiplier?: number | null;
+  base_lifetime_seconds?: number | null;
 }
 
 const DEFAULT_ADMIN_EMAILS = ['zanealoid@gmail.com', 'aloidtech@gmail.com'];
@@ -123,6 +135,10 @@ serve(async (req: Request) => {
       ? (payload.element_id || (normalizedElement ? normalizedElement.toUpperCase() : null))
       : null;
     const normalizedAugmentorType = derivedSigilType === 'effector' ? null : derivedSigilType;
+    const normalizedPositionType =
+      derivedSigilType === 'position'
+        ? (payload.position_type || (`${payload.id ?? ''} ${payload.label ?? ''}`.toLowerCase().includes('station') ? 'station' : 'projection'))
+        : null;
     const normalizedFormType = derivedSigilType === 'form' ? (payload.form_type || 'dash') : null;
 
     // 4. Insert, Upsert, or Rename in Database
@@ -174,10 +190,22 @@ serve(async (req: Request) => {
       type: derivedType,
       element: normalizedElement,
       augmentor_type: normalizedAugmentorType,
+      position_type: normalizedPositionType,
       form_type: normalizedFormType,
       sigil_type: derivedSigilType,
       element_id: normalizedElementId,
       base_hit_damage: payload.base_hit_damage ?? 100,
+      shape_type: derivedSigilType === 'form' ? (payload.shape_type ?? null) : null,
+      radius_tiles: derivedSigilType === 'form' ? (payload.radius_tiles ?? null) : null,
+      penetration_count: derivedSigilType === 'form' ? (payload.penetration_count ?? null) : null,
+      hit_damage_multiplier: derivedSigilType === 'form' ? (payload.hit_damage_multiplier ?? null) : null,
+      tick_damage_multiplier: derivedSigilType === 'form' ? (payload.tick_damage_multiplier ?? null) : null,
+      interval_multiplier: derivedSigilType === 'form' ? (payload.interval_multiplier ?? null) : null,
+      duration_multiplier: derivedSigilType === 'form' ? (payload.duration_multiplier ?? null) : null,
+      initial_speed_multiplier: derivedSigilType === 'form' ? (payload.initial_speed_multiplier ?? null) : null,
+      acceleration_multiplier: derivedSigilType === 'form' ? (payload.acceleration_multiplier ?? null) : null,
+      max_speed_multiplier: derivedSigilType === 'form' ? (payload.max_speed_multiplier ?? null) : null,
+      base_lifetime_seconds: derivedSigilType === 'form' ? (payload.base_lifetime_seconds ?? null) : null,
     };
 
     let newSigil: any;
